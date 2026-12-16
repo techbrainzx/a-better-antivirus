@@ -1,0 +1,3498 @@
+# ABA's bait places: every bait ABA can plant, and where real apps keep the
+# secrets the baits stand in for, on Windows, macOS and Linux.
+#
+# This is plain data, read by ABA when it starts. It is not inside the
+# program on purpose: a program that carries a list of where browsers,
+# wallets and chat apps keep their passwords and sessions looks like a
+# password stealer to antivirus engines (Kaspersky said so of ABA for macOS),
+# though ABA only uses the list to plant fakes and to watch. Every installer
+# puts this file next to ABA, every release lists it in its signed checksum
+# lists, and ABA uses only the copy its own version ships (its SHA-256 is in
+# the program: internal/baits/places_sum.go). See docs/bait-places.md.
+#
+# After changing this file, run
+#
+#     go test ./internal/baits -run TestPlacesSHA256
+#
+# and put the SHA-256 it prints in places_sum.go.
+#
+# ---- How it's written ----
+#
+# "system windows", "system darwin" (macOS) or "system linux" starts the part
+# for that system; everything after it, up to the next "system" line, is that
+# system's. A line starting with "#" is a comment. Indented lines belong to
+# the "bait", "store" or "pool" above them. Each line is a word, then its
+# value (the rest of the line).
+#
+# Paths always use "/", and start with a folder of the person's or the
+# system's, or with "/" (an absolute path on macOS and Linux):
+#
+#   {home}               the person's home folder
+#   {roaming}            Windows: AppData\Roaming; macOS: ~/Library/Application
+#                        Support; Linux: ~/.config
+#   {local}              Windows: AppData\Local; macOS: ~/Library/Application
+#                        Support too; Linux: ~/.local/share
+#   {documents}          Documents
+#   {desktop}            the Desktop
+#   {program-files}      Windows: Program Files
+#   {program-files-x86}  Windows: Program Files (x86)
+#
+# and, in a bait's file paths, each one a whole folder or file name:
+#
+#   {root} {inside} {user-data}   the bait's own root, inside and user-data
+#   {pick:<what>:<pool>}          a name picked for this install from the
+#                                 pool (see package baits: per-install names)
+#   {leveldb:<what>:<name>}       a LevelDB file name like <name>, numbered
+#                                 for this install
+#   {extra-profile}               the fake profile's folder inside a real
+#                                 browser
+#   {within} {inner-first:<what>} an inner bait's folder (the real app's
+#                                 own), and the name picked there that lists
+#                                 first, one LevelDB never takes for its own
+#   {firefox-default}             the fake Firefox's profile folder
+#   {decoy-browser}               the user-data of the fake browser that
+#                                 holds the fake wallet extension
+#
+# Lines of a system:
+#
+#   chromium-secret <pattern>   a file of a Chromium-family browser that holds
+#                               secrets, in every profile ("*" is any one
+#                               folder or part of a name)
+#   firefox-secret <pattern>    the same for Firefox
+#   firefox-wallet <name>|<id>  a wallet add-on in Firefox-family browsers,
+#                               by its add-on ID (name@site or {uuid}):
+#                               its data folder, found per profile through
+#                               prefs.js, is one of the browser's secrets,
+#                               named after the wallet
+#   passwords-file <name>       a browser's file of saved passwords
+#   wallet-addon <name>|<path>  a browser wallet add-on: its storage (a
+#                               path like a chromium-secret's, ending in
+#                               the add-on's 32-letter ID and "/*") is one
+#                               of the browser's secrets, named after the
+#                               wallet
+#   pool <name> <a>|<b>|...     names a bait file can have
+#   store <id>                  a real store no bait stands in for:
+#     name, kind (browser, wallet, session, keys or app), root,
+#     match <pattern> (one or more), skip <pattern> (none or more)
+#   bait <id>                   a bait, in the order they're shown:
+#     name, category, kind (file, decoy or canary), description, caveat,
+#     default yes (chosen unless you say otherwise), since <config version>,
+#     shared-sdk yes, hideable yes (a plain text file in a folder people
+#     look at, which can be hidden from the normal file view: `aba bait
+#     hide`), requires <bait ids>, synced documents|desktop (macOS:
+#     iCloud Drive may keep that folder in sync),
+#     root <path>       the app's data folder: there already, the app is used
+#     marker <path>     the app's program: there (and genuine), it's installed
+#     owner <name>      the genuine app's program name (lower case)
+#     signer <name>     part of the genuine app's signer (<a>|<b>: any of
+#                       them, for an app whose signer changed); on macOS
+#                       "(TEAMID)", its developer team, "^Legal Name (",
+#                       its exact legal name, or a part of a name only
+#                       where neither is confirmed (provenance.SignedBy)
+#     user-data <path>  a fake browser's profile folder (for {decoy-browser})
+#     inside <path>     the real app's data a fake profile is planted in
+#     host <path>       the real app's program, for a fake profile
+#     profiles <file>   the file the real app lists its profiles in
+#     profile-dir <dir> the folder under inside holding the profiles
+#     within <path>     an inner bait (package baits, inner.go): the real
+#                       app's own folder its one file is planted in, with
+#                       host the app's program
+#     experimental <switch>  only planted, by the service, while that
+#                       experimental switch is on (never by setup)
+#     file <maker> <flags> <path>
+#         one of the bait's files: what makes its contents (a name the
+#         program knows), then audit (watched for opens), text (shown by
+#         `aba bait show`) and lf (Unix line endings), "," between them, "-"
+#         for none.
+#   wallet-app <id>             a desktop wallet app whose own code a program
+#                               running as the person could change (its
+#                               install folder is theirs): watched so that
+#                               nobody but its own updater changes it
+#                               (package walletwatch, docs/wallet-app-watch.md):
+#     name, site (its own web site, where to reinstall it from),
+#     install <path>    where it's installed (one or more; on macOS the app
+#                       bundle, checked whole by its signature)
+#     version <glob>    its version folders' names, when it keeps one per
+#                       version (Squirrel's app-1.2.3)
+#     program <name>    its main program, in the (version) folder: whoever
+#                       signed it signs the wallet's own updater
+#     code <a>|<b>      patterns of its code files' names, in the (version)
+#                       folder and below
+#     registry <key> <value> <style> <path>
+#         Windows only: a value the real app's installer leaves in the
+#         person's part of the registry (key starts HKCU/Software/), pointing
+#         to the bait's folder, which is how stealers find the app. It's set
+#         only when it isn't there, and taken away only while it still says
+#         what ABA wrote. style: path (Windows path) or slash-lower (lower
+#         case with "/", as Steam writes it). path: one of the bait's paths.
+#
+# Before the first "system" line, for every system:
+#
+#   upload <id>         a place stealers send what they take to (see
+#                       docs/second-strike.md): a program that was only
+#                       warned about for opening a bait, and then talks to
+#                       one of these, is frozen
+#     name <words>      what the place is, for the alert ("a Telegram bot")
+#     kind <kind>       telegram, discord or drop (an anonymous file-drop
+#                       site): how the app says it in your language
+#     host <name>       a name it's reached by (one or more); "*.<name>":
+#                       every name under it
+#     app <bait id>     the bait whose genuine app (its owner and signer)
+#                       talks to this place as part of its job: never held
+#                       against it (none or more). Web browsers never are.
+
+# Telegram's bot interface: where most stealers sold today send their logs
+# (a bot posts the stolen files to the thief's chat).
+upload telegram-bot
+	name  a Telegram bot
+	kind  telegram
+	host  api.telegram.org
+	app   telegram
+
+# Discord's own servers. A stealer posts to a webhook there; the address of
+# the webhook is inside the encrypted request, so what ABA can see is a
+# program that isn't Discord and isn't a browser talking to Discord.
+upload discord
+	name  Discord's servers
+	kind  discord
+	host  discord.com
+	host  ptb.discord.com
+	host  canary.discord.com
+	host  discordapp.com
+	app   discord
+
+# Gofile: the anonymous file-drop site stealers upload a big archive to,
+# when it's too big for a chat message.
+upload gofile
+	name  Gofile, an anonymous file-drop site
+	kind  drop
+	host  gofile.io
+	host  *.gofile.io
+
+system windows
+
+chromium-secret  Local State
+chromium-secret  */Login Data
+chromium-secret  */Login Data For Account
+chromium-secret  */Ya Passman Data
+chromium-secret  */Cookies
+chromium-secret  */Network/Cookies
+chromium-secret  */Web Data
+chromium-secret  */Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/*
+
+# Wallet add-ons other than MetaMask: stealers carry long lists of these
+# and take the add-on's storage from every profile. Listed so ABA knows a
+# read of them is a read of your wallet (and names the wallet).
+wallet-addon  MetaMask|*/Local Extension Settings/ejbalbakoplchlghecdalmeeeajnimhm/*
+wallet-addon  Phantom|*/Local Extension Settings/bfnaelmomeimhlpmgjnjophhpkkoljpa/*
+wallet-addon  Coinbase Wallet|*/Local Extension Settings/hnfanknocfeofbddgcijnmhnfnkdnaad/*
+wallet-addon  Trust Wallet|*/Local Extension Settings/egjidjbpglichdcondbcbdnbeeppgdph/*
+wallet-addon  Rabby|*/Local Extension Settings/acmacodkjbdgmoleebolmdjonilkdbch/*
+wallet-addon  OKX Wallet|*/Local Extension Settings/mcohilncbfahbmgdjkbpemcciiolgcge/*
+wallet-addon  Keplr|*/Local Extension Settings/dmkamcknogkgcdfhhbddcghachkejeap/*
+wallet-addon  Ronin Wallet|*/Local Extension Settings/fnjhmkhhmkbjkkabndcnnogagogbneec/*
+wallet-addon  TronLink|*/Local Extension Settings/ibnejdfjmmkpcnlpebklmnkoeoihofec/*
+wallet-addon  Binance Wallet|*/Local Extension Settings/fhbohimaelbohpjbbldcngcnapndodjp/*
+wallet-addon  Exodus Web3 Wallet|*/Local Extension Settings/aholpfdialjgjfhomihkjbmgjidlcdno/*
+wallet-addon  Solflare|*/Local Extension Settings/bhhhlbepdkbapadjdnnojkbgioiodbic/*
+wallet-addon  Backpack|*/Local Extension Settings/aflkmfhebedbjioipglgcbcmnbpgliof/*
+wallet-addon  Bitget Wallet|*/Local Extension Settings/jiidiaalihmmhddjgbnbgdfflelocpak/*
+wallet-addon  Coin98|*/Local Extension Settings/aeachknmefphepccionboohckonoeemg/*
+wallet-addon  Yoroi|*/Local Extension Settings/ffnbelfdoeiohenkjibnmadjiehjhajb/*
+
+firefox-secret  */logins.json
+firefox-secret  */logins.db
+firefox-secret  */key4.db
+firefox-secret  */cookies.sqlite
+
+# Wallet add-ons in Firefox-family browsers, by their ID on
+# addons.mozilla.org (the maker's own listing). Firefox keeps an add-on's
+# data under a folder named anew for every install; ABA finds it through
+# the profile's prefs.js, and a read of it is a read of your wallet.
+firefox-wallet  MetaMask|webextension@metamask.io
+firefox-wallet  Phantom|{7c42eea1-b3e4-4be4-a56f-82a5852b12dc}
+firefox-wallet  Keplr|keplr-extension@keplr.app
+firefox-wallet  Ronin Wallet|ronin-wallet@axieinfinity.com
+firefox-wallet  Solflare|{6d72262a-b243-4dc6-8f4f-be96c74e0a86}
+firefox-wallet  Yoroi|{530f7c6c-6077-4703-8f71-cb368c663e35}
+
+# Windows packaged browsers redirect their per-user app folders into a
+# package family. Only existing roots count. The package name never vouches
+# for its executable. A Store copy uses its browser's usual owner rule.
+store firefox-profile@store
+	name       your Firefox
+	kind       browser
+	root       {local}/Packages/*firefox*_*/LocalCache/Roaming/Mozilla/Firefox
+	match      Profiles/*/logins.json
+	match      Profiles/*/logins.db
+	match      Profiles/*/key4.db
+	match      Profiles/*/cookies.sqlite
+store chromium@store
+	name       your Chromium
+	kind       browser
+	root       {local}/Packages/*chromium*_*/LocalCache/Local/Chromium/User Data
+	match      {chromium}
+store chrome-profile@store
+	name       your Chrome
+	kind       browser
+	root       {local}/Packages/*chrome*_*/LocalCache/Local/Google/Chrome/User Data
+	match      {chromium}
+store edge-profile@store
+	name       your Edge
+	kind       browser
+	root       {local}/Packages/*edge*_*/LocalCache/Local/Microsoft/Edge/User Data
+	match      {chromium}
+store brave-profile@store
+	name       your Brave
+	kind       browser
+	root       {local}/Packages/*brave*_*/LocalCache/Local/BraveSoftware/Brave-Browser/User Data
+	match      {chromium}
+store vivaldi@store
+	name       your Vivaldi
+	kind       browser
+	root       {local}/Packages/*vivaldi*_*/LocalCache/Local/Vivaldi/User Data
+	match      {chromium}
+store opera@store
+	name       your Opera
+	kind       browser
+	root       {local}/Packages/*opera*_*/LocalCache/Roaming/Opera Software/Opera Stable
+	match      {chromium}
+store opera-gx@store
+	name       your Opera GX
+	kind       browser
+	root       {local}/Packages/*opera*_*/LocalCache/Roaming/Opera Software/Opera GX Stable
+	match      {chromium}
+
+# Browsers built from Firefox that ABA plants no fake profile in: their real
+# passwords, cookies and wallet add-ons are guarded too. Each has its own
+# owner rule: its program's name, where it installs, and its maker's
+# signature, read from the published build ("installed yes": a build its
+# maker doesn't sign, its own only where an installer put it in Program
+# Files; never a name alone). The part after @ is how it was installed.
+store librewolf
+	name       your LibreWolf
+	kind       browser
+	root       {roaming}/librewolf
+	match      Profiles/*/logins.json
+	match      Profiles/*/logins.db
+	match      Profiles/*/key4.db
+	match      Profiles/*/cookies.sqlite
+	owner      librewolf.exe
+	host       {program-files}/LibreWolf/librewolf.exe
+	installed  yes
+store waterfox
+	name       your Waterfox
+	kind       browser
+	root       {roaming}/Waterfox
+	match      Profiles/*/logins.json
+	match      Profiles/*/logins.db
+	match      Profiles/*/key4.db
+	match      Profiles/*/cookies.sqlite
+	owner      waterfox.exe
+	signer     BrowserWorks
+	host       {program-files}/Waterfox/waterfox.exe
+	installed  yes
+store zen
+	name       your Zen
+	kind       browser
+	root       {roaming}/zen
+	match      Profiles/*/logins.json
+	match      Profiles/*/logins.db
+	match      Profiles/*/key4.db
+	match      Profiles/*/cookies.sqlite
+	owner      zen.exe
+	signer     Oscar Gonzalez Moreno
+	host       {program-files}/Zen Browser/zen.exe
+store floorp
+	name       your Floorp
+	kind       browser
+	root       {roaming}/Floorp
+	match      Profiles/*/logins.json
+	match      Profiles/*/logins.db
+	match      Profiles/*/key4.db
+	match      Profiles/*/cookies.sqlite
+	owner      floorp.exe
+	signer     SignPath Foundation
+	host       {program-files}/Ablaze Floorp/floorp.exe
+
+# A real store's file read for its saved passwords ("read your real Chrome's
+# saved passwords", the app says).
+passwords-file  Login Data
+passwords-file  logins.json
+passwords-file  logins.db
+passwords-file  key4.db
+
+store ssh
+	name   your SSH keys
+	kind   keys
+	root   {home}/.ssh
+	match  id_*
+	match  *.pem
+	skip   *.pub
+store credman
+	name   your Windows Credential Manager
+	kind   keys
+	root   {roaming}/Microsoft/Credentials
+	match  *
+store credman-local
+	name   your Windows Credential Manager
+	kind   keys
+	root   {local}/Microsoft/Credentials
+	match  *
+# (Not .npmrc and .pypirc here: their folder is your whole profile folder, and
+# Windows would log every read of every file in it.)
+# Developer keys (package engine's devkeys.go): read alone, each is a line in
+# the log, as SSH and AWS keys always were; a program from Downloads, a temp
+# folder or a folder marked untrusted going through three kinds of them at
+# once (or two and a browser's, wallet's or chat app's) is frozen.
+store gcloud-keys
+	name   your Google Cloud keys
+	kind   keys
+	root   {roaming}/gcloud
+	match  application_default_credentials.json
+	match  credentials.db
+	match  access_tokens.db
+	match  legacy_credentials/*/adc.json
+store azure-keys
+	name   your Azure login
+	kind   keys
+	root   {home}/.azure
+	match  msal_token_cache.json
+	match  msal_token_cache.bin
+	match  accessTokens.json
+	match  service_principal_entries.json
+	match  service_principal_entries.bin
+store kube-config
+	name   your Kubernetes login
+	kind   keys
+	root   {home}/.kube
+	match  config
+store docker-config
+	name   your Docker login
+	kind   keys
+	root   {home}/.docker
+	match  config.json
+store cargo-token
+	name   your Cargo token
+	kind   keys
+	root   {home}/.cargo
+	match  credentials.toml
+	match  credentials
+store gnupg-keys
+	name   your GnuPG private keys
+	kind   keys
+	root   {roaming}/gnupg
+	match  private-keys-v1.d/*.key
+	match  secring.gpg
+
+# Names of the first-in-line fake profiles (a "first" bait): each lists before "Default" by name.
+pool first-profile  Backup Default|Account Profile|Backup Profile|Business Profile|Copy of Default|Archive Profile|Alt Profile|Admin Profile
+pool passwords  passwords.txt|my passwords.txt|Passwords.txt|password list.txt|logins and passwords.txt|pass.txt|accounts and passwords.txt|passwords backup.txt
+pool seed       wallet recovery phrase.txt|seed phrase.txt|metamask seed.txt|crypto wallet seed.txt|ledger recovery phrase.txt|wallet backup seed.txt
+pool codes      google backup codes.txt|2fa backup codes.txt|backup-codes.txt|google 2fa codes.txt
+pool kdbx       Passwords.kdbx|Database.kdbx|keepass.kdbx|Personal.kdbx|passwords backup.kdbx
+pool rdp        work pc.rdp|office.rdp|office desktop.rdp|remote desktop.rdp|work computer.rdp|server.rdp
+pool ovpn       office.ovpn|work-vpn.ovpn|client.ovpn|home-vpn.ovpn|vpn-config.ovpn
+# The first name is the one installs from before per-install names had.
+pool ssh        id_rsa_backup_2023|id_rsa.bak|id_rsa.old|id_rsa_backup|id_rsa.orig|old_id_rsa|id_rsa_work
+pool ssfn       ssfn5874302918846521937|ssfn1189263357702198445|ssfn7720419983365147021|ssfn3346615720985531184|ssfn9052174463309826627|ssfn2618837049921574409
+
+# ---- Files ----
+
+bait home-passwords
+	name         password list in your home folder
+	category     Files
+	kind         file
+	default      yes
+	hideable     yes
+	description  Scripts and dev-tool based stealers sweep the home folder.
+	file         password-list  audit,text  {home}/{pick:passwords-home:passwords}
+
+bait documents-passwords
+	name         password list in Documents
+	category     Files
+	kind         file
+	default      yes
+	hideable     yes
+	description  File grabbers sweep Documents for *.txt with names like password/wallet/seed.
+	file         password-list  audit,text  {documents}/{pick:passwords-documents:passwords}
+
+bait desktop-passwords
+	name         password list on the Desktop
+	category     Files
+	kind         file
+	default      yes
+	hideable     yes
+	description  The #1 folder file grabbers look in. You'll see it every day: don't open it.
+	file         password-list  audit,text  {desktop}/{pick:passwords-desktop:passwords}
+
+bait seed-phrase
+	name         wallet recovery phrase (Documents)
+	category     Files
+	kind         file
+	default      yes
+	hideable     yes
+	description  Crypto stealers grep for 'seed', 'wallet', 'recovery'.
+	file         seed-phrase  audit,text  {documents}/{pick:seed:seed}
+
+bait backup-codes
+	name         2FA backup codes (Documents)
+	category     Files
+	kind         file
+	default      yes
+	hideable     yes
+	description  Backup codes bypass 2FA, so stealers grab them.
+	file         backup-codes  audit,text  {documents}/{pick:codes:codes}
+
+bait keepass
+	name         KeePass database (Documents)
+	category     Files
+	kind         file
+	default      yes
+	description  Stealers collect *.kdbx files to crack offline.
+	file         keepass  audit  {documents}/{pick:kdbx:kdbx}
+
+bait rdp-file
+	name         saved Remote Desktop connection (Documents)
+	category     Files
+	kind         file
+	default      yes
+	since        10
+	description  A saved .rdp file with its password. Stealers and remote-access tools collect these.
+	file         rdp-file  audit,text  {documents}/{pick:rdp:rdp}
+
+# ---- Browsers you don't use ----
+
+bait brave
+	name         Brave browser profile
+	category     Browsers
+	kind         decoy
+	default      yes
+	description  Fake saved passwords + cookies. Nothing legit reads them if you don't use Brave.
+	root         {local}/BraveSoftware/Brave-Browser
+	marker       {local}/BraveSoftware/Brave-Browser/Application/brave.exe
+	marker       {program-files}/BraveSoftware/Brave-Browser/Application/brave.exe
+	marker       {program-files-x86}/BraveSoftware/Brave-Browser/Application/brave.exe
+	owner        brave.exe
+	signer       Brave Software
+	user-data    {local}/BraveSoftware/Brave-Browser/User Data
+	file         local-state  audit  {user-data}/Local State
+	file         login-data   audit  {user-data}/Default/Login Data
+	file         cookies      audit  {user-data}/Default/Network/Cookies
+	file         web-data     audit  {user-data}/Default/Web Data
+	file         preferences  -      {user-data}/Default/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {user-data}/Default/Local Storage/leveldb/{leveldb:brave-web:000003.log}
+	file         leveldb-current  -      {user-data}/Default/Local Storage/leveldb/CURRENT
+
+bait opera
+	name         Opera browser profile
+	category     Browsers
+	kind         decoy
+	default      yes
+	description  Fake saved passwords + cookies.
+	root         {roaming}/Opera Software
+	marker       {local}/Programs/Opera/opera.exe
+	marker       {local}/Programs/Opera/launcher.exe
+	marker       {local}/Programs/Opera GX/opera.exe
+	marker       {program-files}/Opera/opera.exe
+	owner        opera.exe
+	owner        launcher.exe
+	signer       Opera Norway
+	file         local-state  audit  {roaming}/Opera Software/Opera Stable/Local State
+	file         login-data   audit  {roaming}/Opera Software/Opera Stable/Default/Login Data
+	file         cookies      audit  {roaming}/Opera Software/Opera Stable/Default/Network/Cookies
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {roaming}/Opera Software/Opera Stable/Default/Local Storage/leveldb/{leveldb:opera-web:000003.log}
+	file         leveldb-current  -      {roaming}/Opera Software/Opera Stable/Default/Local Storage/leveldb/CURRENT
+
+bait opera-gx
+	name         Opera GX browser profile
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        8
+	description  Fake saved passwords + cookies. Opera GX is the gamers' browser, on every stealer's list.
+	# Inside Opera's data folder, next to where Opera keeps its own profile:
+	# Opera never opens it. (Retiring the Opera decoy retires this one too.)
+	root         {roaming}/Opera Software/Opera GX Stable
+	marker       {local}/Programs/Opera GX/opera.exe
+	marker       {local}/Programs/Opera GX/launcher.exe
+	owner        opera.exe
+	owner        launcher.exe
+	signer       Opera Norway
+	file         local-state  audit  {root}/Local State
+	file         login-data   audit  {root}/Default/Login Data
+	file         cookies      audit  {root}/Default/Network/Cookies
+	file         web-data     audit  {root}/Default/Web Data
+	file         preferences  -      {root}/Default/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {root}/Default/Local Storage/leveldb/{leveldb:opera-gx-web:000003.log}
+	file         leveldb-current  -      {root}/Default/Local Storage/leveldb/CURRENT
+
+bait vivaldi
+	name         Vivaldi browser profile
+	category     Browsers
+	kind         decoy
+	default      yes
+	description  Fake saved passwords + cookies.
+	root         {local}/Vivaldi
+	marker       {local}/Vivaldi/Application/vivaldi.exe
+	marker       {program-files}/Vivaldi/Application/vivaldi.exe
+	owner        vivaldi.exe
+	signer       Vivaldi Technologies
+	user-data    {local}/Vivaldi/User Data
+	file         local-state  audit  {user-data}/Local State
+	file         login-data   audit  {user-data}/Default/Login Data
+	file         cookies      audit  {user-data}/Default/Network/Cookies
+	file         web-data     audit  {user-data}/Default/Web Data
+	file         preferences  -      {user-data}/Default/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {user-data}/Default/Local Storage/leveldb/{leveldb:vivaldi-web:000003.log}
+	file         leveldb-current  -      {user-data}/Default/Local Storage/leveldb/CURRENT
+
+bait yandex
+	name         Yandex browser profile
+	category     Browsers
+	kind         decoy
+	default      yes
+	description  Yandex's password store is on every stealer's list.
+	root         {local}/Yandex
+	marker       {local}/Yandex/YandexBrowser/Application/browser.exe
+	owner        browser.exe
+	signer       YANDEX
+	user-data    {local}/Yandex/YandexBrowser/User Data
+	file         local-state  audit  {user-data}/Local State
+	file         login-data   audit  {user-data}/Default/Ya Passman Data
+	file         cookies      audit  {user-data}/Default/Network/Cookies
+	file         web-data     audit  {user-data}/Default/Web Data
+	file         preferences  -      {user-data}/Default/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {user-data}/Default/Local Storage/leveldb/{leveldb:yandex-web:000003.log}
+	file         leveldb-current  -      {user-data}/Default/Local Storage/leveldb/CURRENT
+
+bait amigo
+	name         Amigo browser profile
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        9
+	description  A browser long gone, still near the top of most stealers' lists and first in AppData\Local: a fake one gets opened before the browsers you use.
+	root         {local}/Amigo
+	marker       {local}/Amigo/Application/amigo.exe
+	owner        amigo.exe
+	signer       Mail.Ru
+	user-data    {local}/Amigo/User Data
+	file         local-state  audit  {user-data}/Local State
+	file         login-data   audit  {user-data}/Default/Login Data
+	file         cookies      audit  {user-data}/Default/Network/Cookies
+	file         web-data     audit  {user-data}/Default/Web Data
+	file         preferences  -      {user-data}/Default/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {user-data}/Default/Local Storage/leveldb/{leveldb:amigo-web:000003.log}
+	file         leveldb-current  -      {user-data}/Default/Local Storage/leveldb/CURRENT
+
+bait firefox
+	name         Firefox profile
+	category     Browsers
+	kind         decoy
+	description  Fake logins.json + key4.db.
+	caveat       If you install Firefox later it may pick up this fake profile before ABA retires it.
+	root         {roaming}/Mozilla/Firefox
+	marker       {program-files}/Mozilla Firefox/firefox.exe
+	marker       {program-files-x86}/Mozilla Firefox/firefox.exe
+	owner        firefox.exe
+	signer       Mozilla
+	file         firefox-profiles-ini  -      {root}/profiles.ini
+	file         firefox-logins        audit  {root}/Profiles/{firefox-default}/logins.json
+	file         firefox-logins-db     audit  {root}/Profiles/{firefox-default}/logins.db
+	file         firefox-key4          audit  {root}/Profiles/{firefox-default}/key4.db
+	file         firefox-cookies       audit  {root}/Profiles/{firefox-default}/cookies.sqlite
+
+# ---- Browsers you do use: a fake profile inside the real one ----
+
+bait chrome-profile
+	name         extra profile inside your Chrome
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        3
+	description  A fake profile next to your real ones. Stealers take every profile; Chrome never opens this one.
+	owner        chrome.exe
+	signer       Google
+	inside       {local}/Google/Chrome/User Data
+	host         {program-files}/Google/Chrome/Application/chrome.exe
+	host         {program-files-x86}/Google/Chrome/Application/chrome.exe
+	host         {local}/Google/Chrome/Application/chrome.exe
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:chrome-profile-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait chrome-first
+	name         first-in-line profile inside your Chrome
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        9
+	description  A second fake profile, named so that it comes before your own when a program lists Chrome's folder: stealers that walk the folder open it first. Chrome never opens it.
+	first        yes
+	owner        chrome.exe
+	signer       Google
+	inside       {local}/Google/Chrome/User Data
+	host         {program-files}/Google/Chrome/Application/chrome.exe
+	host         {program-files-x86}/Google/Chrome/Application/chrome.exe
+	host         {local}/Google/Chrome/Application/chrome.exe
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:chrome-first-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait edge-profile
+	name         extra profile inside your Edge
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        3
+	description  A fake profile next to your real ones. Stealers take every profile; Edge never opens this one.
+	owner        msedge.exe
+	signer       Microsoft
+	inside       {local}/Microsoft/Edge/User Data
+	host         {program-files-x86}/Microsoft/Edge/Application/msedge.exe
+	host         {program-files}/Microsoft/Edge/Application/msedge.exe
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:edge-profile-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait edge-first
+	name         first-in-line profile inside your Edge
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        9
+	description  A second fake profile, named so that it comes before your own when a program lists Edge's folder: stealers that walk the folder open it first. Edge never opens it.
+	first        yes
+	owner        msedge.exe
+	signer       Microsoft
+	inside       {local}/Microsoft/Edge/User Data
+	host         {program-files-x86}/Microsoft/Edge/Application/msedge.exe
+	host         {program-files}/Microsoft/Edge/Application/msedge.exe
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:edge-first-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait brave-profile
+	name         extra profile inside your Brave
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        3
+	description  A fake profile next to your real ones. Stealers take every profile; Brave never opens this one.
+	owner        brave.exe
+	signer       Brave Software
+	inside       {local}/BraveSoftware/Brave-Browser/User Data
+	host         {program-files}/BraveSoftware/Brave-Browser/Application/brave.exe
+	host         {program-files-x86}/BraveSoftware/Brave-Browser/Application/brave.exe
+	host         {local}/BraveSoftware/Brave-Browser/Application/brave.exe
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:brave-profile-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait brave-first
+	name         first-in-line profile inside your Brave
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        9
+	description  A second fake profile, named so that it comes before your own when a program lists Brave's folder: stealers that walk the folder open it first. Brave never opens it.
+	first        yes
+	owner        brave.exe
+	signer       Brave Software
+	inside       {local}/BraveSoftware/Brave-Browser/User Data
+	host         {program-files}/BraveSoftware/Brave-Browser/Application/brave.exe
+	host         {program-files-x86}/BraveSoftware/Brave-Browser/Application/brave.exe
+	host         {local}/BraveSoftware/Brave-Browser/Application/brave.exe
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:brave-first-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait firefox-profile
+	name         extra profile inside your Firefox
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        4
+	description  A fake profile next to your real ones. Stealers take every profile; Firefox never opens this one.
+	owner        firefox
+	owner        firefox-bin
+	owner        firefox-esr
+	owner        firefox.exe
+	signer       Mozilla
+	inside       {roaming}/Mozilla/Firefox
+	host         {program-files}/Mozilla Firefox/firefox.exe
+	host         {program-files-x86}/Mozilla Firefox/firefox.exe
+	host         {local}/Mozilla Firefox/firefox.exe
+	host         {program-files}/Firefox Developer Edition/firefox.exe
+	host         {program-files}/Firefox Nightly/firefox.exe
+	profiles     profiles.ini
+	profile-dir  Profiles
+	file         firefox-logins   audit  {inside}/Profiles/{extra-profile}/logins.json
+	file         firefox-logins-db audit  {inside}/Profiles/{extra-profile}/logins.db
+	file         firefox-key4     audit  {inside}/Profiles/{extra-profile}/key4.db
+	file         firefox-cookies  audit  {inside}/Profiles/{extra-profile}/cookies.sqlite
+	file         firefox-times    -      {inside}/Profiles/{extra-profile}/times.json
+
+# ---- Wallets ----
+
+bait metamask
+	name         MetaMask wallet (inside a fake browser)
+	category     Wallets
+	kind         decoy
+	default      yes
+	requires     vivaldi yandex brave
+	description  The most targeted wallet extension. Lives inside one of the fake browser profiles.
+	file         metamask-log      audit  {decoy-browser}/Default/Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/{leveldb:metamask:000003.log}
+	file         leveldb-current   audit  {decoy-browser}/Default/Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/CURRENT
+	file         empty             -      {decoy-browser}/Default/Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/LOCK
+	file         leveldb-manifest  -      {decoy-browser}/Default/Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/MANIFEST-000001
+
+bait exodus
+	name         Exodus wallet
+	category     Wallets
+	kind         decoy
+	default      yes
+	description  Fake seed.seco + passphrase.json.
+	root         {roaming}/Exodus
+	marker       {local}/exodus/Exodus.exe
+	owner        exodus.exe
+	signer       Exodus Movement
+	file         exodus-seco        audit  {root}/exodus.wallet/seed.seco
+	file         exodus-passphrase  audit  {root}/exodus.wallet/passphrase.json
+	file         exodus-seco        audit  {root}/exodus.wallet/info.seco
+
+bait electrum
+	name         Electrum wallet
+	category     Wallets
+	kind         decoy
+	default      yes
+	description  Fake default_wallet file.
+	root         {roaming}/Electrum
+	marker       {program-files-x86}/Electrum/*.exe
+	marker       {program-files}/Electrum/*.exe
+	signer       Electrum
+	file         electrum-wallet  audit  {root}/wallets/default_wallet
+
+bait atomic
+	name         Atomic Wallet
+	category     Wallets
+	kind         decoy
+	default      yes
+	description  Fake wallet storage.
+	root         {roaming}/atomic
+	marker       {local}/Programs/atomic/Atomic Wallet.exe
+	owner        atomic wallet.exe
+	signer       Atomic
+	file         atomic-log       audit  {root}/Local Storage/leveldb/{leveldb:atomic:000003.log}
+	file         leveldb-current  audit  {root}/Local Storage/leveldb/CURRENT
+
+# ---- Messaging & gaming ----
+
+bait telegram
+	name         Telegram Desktop session
+	category     Apps
+	kind         decoy
+	default      yes
+	description  Stolen tdata = logged-in Telegram account.
+	root         {roaming}/Telegram Desktop
+	marker       {roaming}/Telegram Desktop/Telegram.exe
+	owner        telegram.exe
+	signer       Telegram
+	file         telegram-tdf  audit  {root}/tdata/key_datas
+	file         telegram-tdf  audit  {root}/tdata/D877F783D5D3EF8C/maps
+	file         telegram-tdf  audit  {root}/tdata/D877F783D5D3EF8Cs
+
+bait discord
+	name         Discord token store
+	category     Apps
+	kind         decoy
+	default      yes
+	description  Token grabbers read Discord's Local Storage.
+	root         {roaming}/discord
+	marker       {local}/Discord/Update.exe
+	owner        discord.exe
+	owner        update.exe
+	signer       Discord
+	file         discord-ldb      audit  {root}/Local Storage/leveldb/{leveldb:discord:000005.ldb}
+	file         leveldb-current  audit  {root}/Local Storage/leveldb/CURRENT
+	file         empty            -      {root}/Local Storage/leveldb/LOCK
+	# Its key to the token, which token grabbers read first (installs from
+	# before this have it once the bait is planted again).
+	file         discord-local-state  audit  {root}/Local State
+
+bait discord-ptb
+	name         Discord PTB token store
+	category     Apps
+	kind         decoy
+	default      yes
+	since        9
+	description  Token grabbers go through every Discord app's Local Storage, the test builds too. You don't have Discord PTB, so nothing of yours reads this one.
+	root         {roaming}/discordptb
+	marker       {local}/DiscordPTB/Update.exe
+	owner        discordptb.exe
+	owner        update.exe
+	signer       Discord
+	file         discord-ldb      audit  {root}/Local Storage/leveldb/{leveldb:discord-ptb:000005.ldb}
+	file         leveldb-current  audit  {root}/Local Storage/leveldb/CURRENT
+	file         empty            -      {root}/Local Storage/leveldb/LOCK
+	file         discord-local-state  audit  {root}/Local State
+
+bait discord-canary
+	name         Discord Canary token store
+	category     Apps
+	kind         decoy
+	default      yes
+	since        9
+	description  Token grabbers go through every Discord app's Local Storage, the test builds too. You don't have Discord Canary, so nothing of yours reads this one.
+	root         {roaming}/discordcanary
+	marker       {local}/DiscordCanary/Update.exe
+	owner        discordcanary.exe
+	owner        update.exe
+	signer       Discord
+	file         discord-ldb      audit  {root}/Local Storage/leveldb/{leveldb:discord-canary:000005.ldb}
+	file         leveldb-current  audit  {root}/Local Storage/leveldb/CURRENT
+	file         empty            -      {root}/Local Storage/leveldb/LOCK
+	file         discord-local-state  audit  {root}/Local State
+
+# Experiment (baits/inner.go): a bait inside the real Discord's own login
+# folder, beside Discord's files, under a name LevelDB never takes for one
+# of its own. Planted by the service only while its switch is on, only
+# where Discord is installed and has made that folder.
+bait inner-discord
+	name         first-in-line bait inside your Discord login (experiment)
+	category     Apps
+	kind         decoy
+	description  An experiment, off unless switched on (aba experiment discord-inner-bait on): one fake file inside your real Discord's login folder, named so that it comes first when a program lists that folder. Token grabbers read that folder file by file and open it first. Discord itself never opens it.
+	experimental discord-inner-bait
+	within       {roaming}/discord/Local Storage/leveldb
+	host         {local}/Discord/Update.exe
+	owner        discord.exe
+	owner        update.exe
+	signer       Discord
+	file         discord-ldb  audit  {within}/{inner-first:inner-discord}
+
+
+bait inner-discord-ptb
+	name         first-in-line bait inside your Discord PTB login (experiment)
+	category     Apps
+	kind         decoy
+	description  An experiment, off unless switched on (aba experiment discord-inner-bait on): one fake file inside your real Discord's login folder, named so that it comes first when a program lists that folder. Token grabbers read that folder file by file and open it first. Discord itself never opens it.
+	experimental discord-inner-bait
+	within       {roaming}/discordptb/Local Storage/leveldb
+	host         {local}/DiscordPTB/Update.exe
+	owner        discordptb.exe
+	owner        update.exe
+	signer       Discord
+	file         discord-ldb  audit  {within}/{inner-first:inner-discord-ptb}
+
+
+bait inner-discord-canary
+	name         first-in-line bait inside your Discord Canary login (experiment)
+	category     Apps
+	kind         decoy
+	description  An experiment, off unless switched on (aba experiment discord-inner-bait on): one fake file inside your real Discord's login folder, named so that it comes first when a program lists that folder. Token grabbers read that folder file by file and open it first. Discord itself never opens it.
+	experimental discord-inner-bait
+	within       {roaming}/discordcanary/Local Storage/leveldb
+	host         {local}/DiscordCanary/Update.exe
+	owner        discordcanary.exe
+	owner        update.exe
+	signer       Discord
+	file         discord-ldb  audit  {within}/{inner-first:inner-discord-canary}
+
+
+bait filezilla
+	name         FileZilla saved servers
+	category     Apps
+	kind         decoy
+	default      yes
+	description  Saved FTP/SFTP logins.
+	root         {roaming}/FileZilla
+	marker       {program-files}/FileZilla FTP Client/filezilla.exe
+	marker       {program-files-x86}/FileZilla FTP Client/filezilla.exe
+	owner        filezilla.exe
+	signer       Tim Kosse
+	file         filezilla-sites   audit,text  {root}/sitemanager.xml
+	file         filezilla-recent  audit,text  {root}/recentservers.xml
+
+# ---- What remote-access trojans' password modules go for ----
+# Mail clients, saved SFTP and remote-desktop sessions, VPN profiles and a
+# password manager's vault: the "password recovery" plugins of RATs and
+# what remote operators download. Each is a decoy like the others: planted
+# only where the app isn't installed, and retired when the genuine one is.
+# Not here: stores kept in the registry (PuTTY and KiTTY sessions, Outlook's
+# accounts, VNC passwords, WinSCP's default settings), Foxmail (kept in its
+# own install folder), and AnyDesk (often run without installing, from
+# Downloads, when it would read a decoy of its own).
+
+bait thunderbird
+	name         Thunderbird mail profile
+	category     Apps
+	kind         decoy
+	since        10
+	description  Fake saved mail logins (logins.json + key4.db).
+	caveat       If you install Thunderbird later it may pick up this fake profile before ABA retires it.
+	root         {roaming}/Thunderbird
+	marker       {program-files}/Mozilla Thunderbird/thunderbird.exe
+	marker       {program-files-x86}/Mozilla Thunderbird/thunderbird.exe
+	marker       {local}/Mozilla Thunderbird/thunderbird.exe
+	owner        thunderbird.exe
+	signer       Mozilla
+	file         firefox-profiles-ini  -      {root}/profiles.ini
+	file         thunderbird-logins    audit  {root}/Profiles/{firefox-default}/logins.json
+	file         firefox-key4          audit  {root}/Profiles/{firefox-default}/key4.db
+	file         thunderbird-prefs     audit  {root}/Profiles/{firefox-default}/prefs.js
+
+bait winscp
+	name         WinSCP saved sessions
+	category     Apps
+	kind         decoy
+	default      yes
+	since        10
+	description  Saved SFTP logins in WinSCP's settings file.
+	root         {roaming}/WinSCP.ini
+	marker       {program-files}/WinSCP/WinSCP.exe
+	marker       {program-files-x86}/WinSCP/WinSCP.exe
+	marker       {local}/Programs/WinSCP/WinSCP.exe
+	owner        winscp.exe
+	signer       Martin Prikryl|Martin Přikryl
+	file         winscp-ini  audit,text  {roaming}/WinSCP.ini
+
+bait mremoteng
+	name         mRemoteNG saved connections
+	category     Apps
+	kind         decoy
+	default      yes
+	since        10
+	description  Saved remote desktop and SSH logins.
+	root         {roaming}/mRemoteNG
+	marker       {program-files}/mRemoteNG/mRemoteNG.exe
+	marker       {program-files-x86}/mRemoteNG/mRemoteNG.exe
+	owner        mremoteng.exe
+	signer       mRemoteNG
+	file         mremoteng  audit,text  {root}/confCons.xml
+
+bait openvpn
+	name         OpenVPN profile
+	category     Apps
+	kind         decoy
+	default      yes
+	since        10
+	description  A fake VPN profile with its keys, where OpenVPN keeps them.
+	caveat       If you install OpenVPN later it lists this fake profile until ABA retires it.
+	root         {home}/OpenVPN
+	marker       {program-files}/OpenVPN/bin/openvpn-gui.exe
+	marker       {program-files}/OpenVPN/bin/openvpn.exe
+	owner        openvpn-gui.exe
+	owner        openvpn.exe
+	signer       OpenVPN
+	file         ovpn  audit,text  {root}/config/{pick:ovpn:ovpn}
+
+bait bitwarden
+	name         Bitwarden vault
+	category     Apps
+	kind         decoy
+	since        10
+	description  A fake encrypted password vault, which stealers take to crack offline.
+	caveat       If you install Bitwarden later it may show this fake account until ABA retires it.
+	root         {roaming}/Bitwarden
+	marker       {local}/Programs/Bitwarden/Bitwarden.exe
+	marker       {program-files}/Bitwarden/Bitwarden.exe
+	owner        bitwarden.exe
+	signer       Bitwarden|8bit Solutions
+	file         bitwarden-data  audit  {root}/data.json
+
+# ---- Games and streaming ----
+# What free stealers spread to players (fake cheats, mods and cracks:
+# Arcane, Stealka, the Python and .NET grabbers sold to beginners) go for.
+# Each is a decoy like the others: planted only where the game isn't there,
+# and retired when the genuine one is.
+
+bait steam
+	name         Steam login
+	category     Apps
+	kind         decoy
+	default      yes
+	since        8
+	description  Fake Steam sign-in files, and the registry entry stealers find Steam by.
+	# Steam keeps its data where it's installed, and stealers find that from
+	# the SteamPath value its installer leaves in your registry. ABA plants
+	# only in your own folders, so the fake Steam folder is one of yours, and
+	# SteamPath points to it (set only if it isn't there, taken away only
+	# while it still says that). Everyone who ever ran Steam has a Steam
+	# folder in AppData\Local: that's the sign it's used. No local.vdf: it
+	# lives in that folder, which Steam reads wherever it's installed.
+	root         {local}/Steam
+	marker       {program-files-x86}/Steam/steam.exe
+	marker       {program-files}/Steam/steam.exe
+	marker       {local}/Programs/Steam/steam.exe
+	owner        steam.exe
+	owner        steamwebhelper.exe
+	owner        steamservice.exe
+	signer       Valve
+	file         steam-loginusers  audit,text  {local}/Programs/Steam/config/loginusers.vdf
+	file         steam-config      audit,text  {local}/Programs/Steam/config/config.vdf
+	file         steam-sentry      audit       {local}/Programs/Steam/{pick:ssfn:ssfn}
+	registry     HKCU/Software/Valve/Steam  SteamPath  slash-lower  {local}/Programs/Steam
+
+bait roblox
+	name         Roblox login
+	category     Apps
+	kind         decoy
+	default      yes
+	since        8
+	description  Fake Roblox login cookie and account file. Cookie loggers take them to play as you.
+	root         {local}/Roblox
+	marker       {local}/Roblox/Versions/*/RobloxPlayerBeta.exe
+	marker       {local}/Roblox/Versions/*/RobloxStudioBeta.exe
+	marker       {program-files-x86}/Roblox/Versions/*/RobloxPlayerBeta.exe
+	marker       {program-files}/Roblox/Versions/*/RobloxPlayerBeta.exe
+	owner        robloxplayerbeta.exe
+	owner        robloxplayerlauncher.exe
+	owner        robloxplayerinstaller.exe
+	owner        robloxstudiobeta.exe
+	signer       Roblox Corporation
+	file         roblox-cookies      audit       {root}/LocalStorage/RobloxCookies.dat
+	file         roblox-app-storage  audit,text  {root}/LocalStorage/appStorage.json
+
+bait minecraft
+	name         Minecraft accounts
+	category     Apps
+	kind         decoy
+	default      yes
+	since        8
+	description  Fake Minecraft Launcher account and game token.
+	# Not TLauncher's TlauncherProfiles.json: TLauncher runs on Java with no
+	# signature of its own, so if you installed it later, ABA couldn't tell
+	# it reading its own file from a stealer.
+	root         {roaming}/.minecraft
+	marker       {program-files-x86}/Minecraft Launcher/MinecraftLauncher.exe
+	marker       {program-files}/Minecraft Launcher/MinecraftLauncher.exe
+	marker       {program-files-x86}/Minecraft/MinecraftLauncher.exe
+	owner        minecraftlauncher.exe
+	owner        minecraft.exe
+	signer       Mojang
+	signer       Microsoft
+	file         minecraft-accounts  audit,text  {root}/launcher_accounts.json
+	file         minecraft-accounts  audit,text  {root}/launcher_accounts_microsoft_store.json
+
+bait lunar
+	name         Lunar Client accounts
+	category     Apps
+	kind         decoy
+	default      yes
+	since        8
+	description  Fake Lunar Client accounts, a favourite of stealers hidden in Minecraft cheats.
+	root         {home}/.lunarclient
+	marker       {local}/Programs/lunarclient/Lunar Client.exe
+	marker       {program-files}/Lunar Client/Lunar Client.exe
+	owner        lunar client.exe
+	signer       Moonsworth
+	file         lunar-accounts  audit,text  {root}/settings/game/accounts.json
+
+bait obs
+	name         OBS stream key
+	category     Apps
+	kind         decoy
+	default      yes
+	since        8
+	description  A fake Twitch stream key in OBS's settings. A stolen key lets someone stream as you.
+	root         {roaming}/obs-studio
+	marker       {program-files}/obs-studio/bin/64bit/obs64.exe
+	marker       {program-files-x86}/obs-studio/bin/64bit/obs64.exe
+	owner        obs64.exe
+	signer       OBS Project
+	signer       Hugh Bailey
+	file         obs-service  audit,text  {root}/basic/profiles/Untitled/service.json
+
+bait riot
+	name         Riot Client login
+	category     Apps
+	kind         decoy
+	default      yes
+	since        8
+	description  Fake Riot Client sign-in cookies (League of Legends, Valorant).
+	# No marker: Riot installs to C:\Riot Games, outside Program Files. Its
+	# data folder here is there for everyone who has run it, and the genuine,
+	# signed client reading this file retires the decoy.
+	root         {local}/Riot Games
+	owner        riotclientservices.exe
+	owner        riot client.exe
+	owner        riotclientux.exe
+	signer       Riot Games
+	file         riot-settings  audit,text  {root}/Riot Client/Data/RiotGamesPrivateSettings.yaml
+
+bait epic
+	name         Epic Games login
+	category     Apps
+	kind         decoy
+	default      yes
+	since        8
+	description  A fake saved sign-in of the Epic Games Launcher (Fortnite).
+	root         {local}/EpicGamesLauncher
+	marker       {program-files-x86}/Epic Games/Launcher/Portal/Binaries/Win64/EpicGamesLauncher.exe
+	marker       {program-files}/Epic Games/Launcher/Portal/Binaries/Win64/EpicGamesLauncher.exe
+	marker       {program-files-x86}/Epic Games/Launcher/Portal/Binaries/Win32/EpicGamesLauncher.exe
+	owner        epicgameslauncher.exe
+	owner        epicwebhelper.exe
+	signer       Epic Games
+	file         epic-settings  audit,text  {root}/Saved/Config/Windows/GameUserSettings.ini
+
+# ---- Cloud & dev credentials ----
+
+bait aws
+	name         AWS credentials (~/.aws)
+	category     Credentials
+	kind         canary
+	default      yes
+	description  With canary tokens on, these keys email you if anyone ever uses them.
+	root         {home}/.aws
+	marker       {program-files}/Amazon/AWSCLIV2/aws.exe
+	owner        aws.exe
+	signer       Amazon
+	# Every AWS SDK looks here on startup (OpenCode, Claude Code, VS Code, Terraform…).
+	shared-sdk   yes
+	file         aws-credentials  audit,text  {root}/credentials
+	file         aws-config       text        {root}/config
+
+bait git-credentials
+	name         saved git passwords (~/.git-credentials)
+	category     Credentials
+	kind         decoy
+	default      yes
+	since        4
+	description  Where git keeps passwords in plain text when told to. Git for Windows uses the Credential Manager instead; stealers look here anyway.
+	# The file itself stands for "the app": if it's there, git's store is in use.
+	root         {home}/.git-credentials
+	file         git-credentials  audit,text  {home}/.git-credentials
+
+bait ssh-backup
+	name         Old SSH key backup (~/.ssh)
+	category     Credentials
+	kind         file
+	description  Grabbers copy the whole .ssh folder.
+	caveat       Goes in your real .ssh folder. ssh never reads this file name, but tools that scan .ssh will trip it.
+	file         ssh-key  audit  {home}/.ssh/{pick:ssh:ssh}
+
+
+
+# ---- Wallet apps whose code is the person's to change ----
+
+wallet-app exodus
+	name     Exodus
+	site     exodus.com
+	install  {local}/exodus
+	version  app-*
+	program  Exodus.exe
+	code     *.asar|*.exe|*.dll|*.node|*.js
+
+wallet-app atomic
+	name     Atomic Wallet
+	site     atomicwallet.io
+	install  {local}/Programs/atomic
+	program  Atomic Wallet.exe
+	code     *.asar|*.exe|*.dll|*.node|*.js
+
+system darwin
+
+chromium-secret  Local State
+chromium-secret  */Login Data
+chromium-secret  */Login Data For Account
+chromium-secret  */Ya Passman Data
+chromium-secret  */Cookies
+chromium-secret  */Network/Cookies
+chromium-secret  */Web Data
+chromium-secret  */Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/*
+
+# Wallet add-ons other than MetaMask: stealers carry long lists of these
+# and take the add-on's storage from every profile. Listed so ABA knows a
+# read of them is a read of your wallet (and names the wallet).
+wallet-addon  MetaMask|*/Local Extension Settings/ejbalbakoplchlghecdalmeeeajnimhm/*
+wallet-addon  Phantom|*/Local Extension Settings/bfnaelmomeimhlpmgjnjophhpkkoljpa/*
+wallet-addon  Coinbase Wallet|*/Local Extension Settings/hnfanknocfeofbddgcijnmhnfnkdnaad/*
+wallet-addon  Trust Wallet|*/Local Extension Settings/egjidjbpglichdcondbcbdnbeeppgdph/*
+wallet-addon  Rabby|*/Local Extension Settings/acmacodkjbdgmoleebolmdjonilkdbch/*
+wallet-addon  OKX Wallet|*/Local Extension Settings/mcohilncbfahbmgdjkbpemcciiolgcge/*
+wallet-addon  Keplr|*/Local Extension Settings/dmkamcknogkgcdfhhbddcghachkejeap/*
+wallet-addon  Ronin Wallet|*/Local Extension Settings/fnjhmkhhmkbjkkabndcnnogagogbneec/*
+wallet-addon  TronLink|*/Local Extension Settings/ibnejdfjmmkpcnlpebklmnkoeoihofec/*
+wallet-addon  Binance Wallet|*/Local Extension Settings/fhbohimaelbohpjbbldcngcnapndodjp/*
+wallet-addon  Exodus Web3 Wallet|*/Local Extension Settings/aholpfdialjgjfhomihkjbmgjidlcdno/*
+wallet-addon  Solflare|*/Local Extension Settings/bhhhlbepdkbapadjdnnojkbgioiodbic/*
+wallet-addon  Backpack|*/Local Extension Settings/aflkmfhebedbjioipglgcbcmnbpgliof/*
+wallet-addon  Bitget Wallet|*/Local Extension Settings/jiidiaalihmmhddjgbnbgdfflelocpak/*
+wallet-addon  Coin98|*/Local Extension Settings/aeachknmefphepccionboohckonoeemg/*
+wallet-addon  Yoroi|*/Local Extension Settings/ffnbelfdoeiohenkjibnmadjiehjhajb/*
+
+firefox-secret  */logins.json
+firefox-secret  */logins.db
+firefox-secret  */key4.db
+firefox-secret  */cookies.sqlite
+
+# Wallet add-ons in Firefox-family browsers, by their ID on
+# addons.mozilla.org (the maker's own listing). Firefox keeps an add-on's
+# data under a folder named anew for every install; ABA finds it through
+# the profile's prefs.js, and a read of it is a read of your wallet.
+firefox-wallet  MetaMask|webextension@metamask.io
+firefox-wallet  Phantom|{7c42eea1-b3e4-4be4-a56f-82a5852b12dc}
+firefox-wallet  Keplr|keplr-extension@keplr.app
+firefox-wallet  Ronin Wallet|ronin-wallet@axieinfinity.com
+firefox-wallet  Solflare|{6d72262a-b243-4dc6-8f4f-be96c74e0a86}
+firefox-wallet  Yoroi|{530f7c6c-6077-4703-8f71-cb368c663e35}
+
+# Browsers built from Firefox that ABA plants no fake profile in: their real
+# passwords, cookies and wallet add-ons are guarded too. Each has its own
+# owner rule: its program's name, where it installs, and its maker's
+# signature, read from the published build ("installed yes": a build its
+# maker doesn't sign, its own only where an installer put it in Program
+# Files; never a name alone). The part after @ is how it was installed.
+store librewolf
+	name       your LibreWolf
+	kind       browser
+	root       {roaming}/librewolf
+	match      Profiles/*/logins.json
+	match      Profiles/*/logins.db
+	match      Profiles/*/key4.db
+	match      Profiles/*/cookies.sqlite
+	owner      librewolf
+	signer     2S5C46ZFKS
+	host       /Applications/LibreWolf.app/Contents/MacOS/librewolf
+	host       {home}/Applications/LibreWolf.app/Contents/MacOS/librewolf
+store waterfox
+	name       your Waterfox
+	kind       browser
+	root       {roaming}/Waterfox
+	match      Profiles/*/logins.json
+	match      Profiles/*/logins.db
+	match      Profiles/*/key4.db
+	match      Profiles/*/cookies.sqlite
+	owner      waterfox
+	signer     PZWYM7N4GF
+	host       /Applications/Waterfox.app/Contents/MacOS/waterfox
+	host       {home}/Applications/Waterfox.app/Contents/MacOS/waterfox
+store zen
+	name       your Zen
+	kind       browser
+	root       {roaming}/zen
+	match      Profiles/*/logins.json
+	match      Profiles/*/logins.db
+	match      Profiles/*/key4.db
+	match      Profiles/*/cookies.sqlite
+	owner      zen
+	signer     9V5K9TP787
+	host       /Applications/Zen.app/Contents/MacOS/zen
+	host       /Applications/Zen Browser.app/Contents/MacOS/zen
+	host       {home}/Applications/Zen.app/Contents/MacOS/zen
+store floorp
+	name       your Floorp
+	kind       browser
+	root       {roaming}/Floorp
+	match      Profiles/*/logins.json
+	match      Profiles/*/logins.db
+	match      Profiles/*/key4.db
+	match      Profiles/*/cookies.sqlite
+	owner      floorp
+	signer     DV2U35YBHT
+	host       /Applications/Floorp.app/Contents/MacOS/floorp
+	host       {home}/Applications/Floorp.app/Contents/MacOS/floorp
+
+# A real store's file read for its saved passwords ("read your real Chrome's
+# saved passwords", the app says).
+passwords-file  Login Data
+passwords-file  logins.json
+passwords-file  logins.db
+passwords-file  key4.db
+
+store ssh
+	name   your SSH keys
+	kind   keys
+	root   {home}/.ssh
+	match  id_*
+	match  *.pem
+	skip   *.pub
+store aws-keys
+	name   your AWS keys
+	kind   keys
+	root   {home}/.aws
+	match  credentials
+store keychain
+	name   your login keychain
+	kind   keys
+	root   {home}/Library/Keychains
+	match  login.keychain-db
+	match  login.keychain
+# Developer keys (package engine's devkeys.go): read alone, each is a line in
+# the log, as SSH and AWS keys always were; a program from Downloads, a temp
+# folder or a folder marked untrusted going through three kinds of them at
+# once (or two and a browser's, wallet's or chat app's) is frozen.
+store gcloud-keys
+	name   your Google Cloud keys
+	kind   keys
+	root   {home}/.config/gcloud
+	match  application_default_credentials.json
+	match  credentials.db
+	match  access_tokens.db
+	match  legacy_credentials/*/adc.json
+store azure-keys
+	name   your Azure login
+	kind   keys
+	root   {home}/.azure
+	match  msal_token_cache.json
+	match  msal_token_cache.bin
+	match  accessTokens.json
+	match  service_principal_entries.json
+	match  service_principal_entries.bin
+store kube-config
+	name   your Kubernetes login
+	kind   keys
+	root   {home}/.kube
+	match  config
+store docker-config
+	name   your Docker login
+	kind   keys
+	root   {home}/.docker
+	match  config.json
+store cargo-token
+	name   your Cargo token
+	kind   keys
+	root   {home}/.cargo
+	match  credentials.toml
+	match  credentials
+store gnupg-keys
+	name   your GnuPG private keys
+	kind   keys
+	root   {home}/.gnupg
+	match  private-keys-v1.d/*.key
+	match  secring.gpg
+store npm-token
+	name   your npm token
+	kind   keys
+	root   {home}
+	match  .npmrc
+store pypi-token
+	name   your PyPI token
+	kind   keys
+	root   {home}
+	match  .pypirc
+store git-store
+	name   your git credentials store
+	kind   keys
+	root   {home}/.config/git
+	match  credentials
+store safari
+	name   your Safari
+	kind   browser
+	root   {home}/Library
+	match  Cookies/Cookies.binarycookies
+	match  Containers/com.apple.Safari/Data/Library/Cookies/Cookies.binarycookies
+
+# Names of the first-in-line fake profiles (a "first" bait): each lists before "Default" by name.
+pool first-profile  Backup Default|Account Profile|Backup Profile|Business Profile|Copy of Default|Archive Profile|Alt Profile|Admin Profile
+pool passwords  passwords.txt|my passwords.txt|Passwords.txt|password list.txt|logins and passwords.txt|pass.txt|accounts and passwords.txt|passwords backup.txt
+pool seed       wallet recovery phrase.txt|seed phrase.txt|metamask seed.txt|crypto wallet seed.txt|ledger recovery phrase.txt|wallet backup seed.txt
+pool ssh        id_rsa.bak|id_rsa.old|id_rsa_backup|id_rsa.orig|old_id_rsa|id_rsa_work|id_rsa.save
+pool ssfn       ssfn5874302918846521937|ssfn1189263357702198445|ssfn7720419983365147021|ssfn3346615720985531184|ssfn9052174463309826627|ssfn2618837049921574409
+pool aws        credentials.bak|credentials.old|credentials.backup|credentials.orig|credentials~|credentials.save
+pool rdp        work pc.rdp|office.rdp|office desktop.rdp|remote desktop.rdp|work computer.rdp|server.rdp
+pool kdbx       Passwords.kdbx|Database.kdbx|keepass.kdbx|Personal.kdbx|passwords backup.kdbx
+pool tblk       office.tblk|work-vpn.tblk|client.tblk|home-vpn.tblk|vpn-config.tblk
+pool duck       3F2B6C1E-8D4A-4E7B-9C21-5A7D0E9B4F13.duck|A81C47D2-0B5E-4F96-8E3A-6D2C1B9F7E40.duck|5D9E0A3B-7C64-4B1F-A2D8-E4F6C3B1A957.duck|C04B7E91-2F3D-48A6-B5C0-9E1D7A6F2B84.duck
+
+# The baits for macOS: what macOS stealers (Atomic, Banshee, Poseidon,
+# Cthulhu…) go after, in the places Mac apps keep it. The rules are Linux's:
+# never fake a file real tools look for by themselves (~/.aws/credentials,
+# ~/.npmrc, ~/.kube/config…), and plant a decoy only for an app that isn't
+# there, a fake profile only inside a browser that is. The app data baits
+# are all under ~/Library/Application Support or in dot-folders of the home
+# folder: measured over 45 minutes on a Mac in use, nothing read them there
+# except Spotlight, once, when they were created. Stealers sweep Desktop and
+# Documents too (Atomic has Finder copy documents from both), so there are
+# baits there; when iCloud Drive keeps those folders in sync, setup says so
+# and asks (yes by default).
+
+# ---- Files ----
+
+bait home-passwords
+	name         password list in your home folder
+	category     Files
+	kind         file
+	default      yes
+	hideable     yes
+	description  Stealers and malicious scripts sweep the home folder.
+	file         password-list  audit,text,lf  {home}/{pick:passwords-home:passwords}
+
+bait documents-passwords
+	name         password list in Documents
+	category     Files
+	kind         file
+	default      yes
+	hideable     yes
+	description  Atomic and its kin have Finder copy documents with names like password, wallet, seed.
+	synced       documents
+	file         password-list  audit,text,lf  {documents}/{pick:passwords-documents:passwords}
+
+bait desktop-passwords
+	name         password list on the Desktop
+	category     Files
+	kind         file
+	default      yes
+	hideable     yes
+	description  The Desktop is the first folder file grabbers sweep.
+	synced       desktop
+	file         password-list  audit,text,lf  {desktop}/{pick:passwords-desktop:passwords}
+
+bait seed-phrase
+	name         wallet recovery phrase (Documents)
+	category     Files
+	kind         file
+	default      yes
+	hideable     yes
+	description  Crypto stealers look for 'seed', 'wallet', 'recovery'.
+	synced       documents
+	file         seed-phrase  audit,text,lf  {documents}/{pick:seed:seed}
+
+bait rdp-file
+	name         saved Remote Desktop connection (Documents)
+	category     Files
+	kind         file
+	default      yes
+	since        10
+	description  A saved .rdp file with its password. Stealers and remote-access tools collect these.
+	synced       documents
+	file         rdp-file  audit,text  {documents}/{pick:rdp:rdp}
+
+bait keepass
+	name         KeePass database (Documents)
+	category     Files
+	kind         file
+	default      yes
+	since        10
+	description  Stealers collect *.kdbx files to crack offline.
+	synced       documents
+	file         keepass  audit  {documents}/{pick:kdbx:kdbx}
+
+# ---- Browsers you don't use ----
+
+bait vivaldi
+	name         Vivaldi browser profile
+	category     Browsers
+	kind         decoy
+	default      yes
+	description  Fake saved passwords + cookies. Nothing legit reads them if you don't use Vivaldi.
+	root         {roaming}/Vivaldi
+	marker       /Applications/Vivaldi.app
+	marker       {home}/Applications/Vivaldi.app
+	owner        vivaldi
+	signer       (4XF3XNRN6Y)
+	user-data    {roaming}/Vivaldi
+	file         local-state  audit  {user-data}/Local State
+	file         login-data   audit  {user-data}/Default/Login Data
+	file         cookies      audit  {user-data}/Default/Cookies
+	file         web-data     audit  {user-data}/Default/Web Data
+	file         preferences  -      {user-data}/Default/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {user-data}/Default/Local Storage/leveldb/{leveldb:vivaldi-web:000003.log}
+	file         leveldb-current  -      {user-data}/Default/Local Storage/leveldb/CURRENT
+
+bait yandex
+	name         Yandex browser profile
+	category     Browsers
+	kind         decoy
+	default      yes
+	description  Fake saved passwords + cookies. A favourite of stealers sold in Russian-speaking markets.
+	root         {roaming}/Yandex
+	marker       /Applications/Yandex.app
+	marker       {home}/Applications/Yandex.app
+	owner        yandex
+	signer       (477EAT77S3)|^Yandex, LLC (|Yandex
+	user-data    {roaming}/Yandex/YandexBrowser
+	file         local-state  audit  {user-data}/Local State
+	file         login-data   audit  {user-data}/Default/Login Data
+	file         cookies      audit  {user-data}/Default/Cookies
+	file         web-data     audit  {user-data}/Default/Web Data
+	file         preferences  -      {user-data}/Default/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {user-data}/Default/Local Storage/leveldb/{leveldb:yandex-web:000003.log}
+	file         leveldb-current  -      {user-data}/Default/Local Storage/leveldb/CURRENT
+
+bait brave
+	name         Brave browser profile
+	category     Browsers
+	kind         decoy
+	default      yes
+	description  Fake saved passwords + cookies.
+	root         {roaming}/BraveSoftware
+	marker       /Applications/Brave Browser.app
+	marker       {home}/Applications/Brave Browser.app
+	owner        brave browser
+	signer       (KL8N8XSYF4)
+	user-data    {roaming}/BraveSoftware/Brave-Browser
+	file         local-state  audit  {user-data}/Local State
+	file         login-data   audit  {user-data}/Default/Login Data
+	file         cookies      audit  {user-data}/Default/Cookies
+	file         web-data     audit  {user-data}/Default/Web Data
+	file         preferences  -      {user-data}/Default/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {user-data}/Default/Local Storage/leveldb/{leveldb:brave-web:000003.log}
+	file         leveldb-current  -      {user-data}/Default/Local Storage/leveldb/CURRENT
+
+bait opera-gx
+	name         Opera GX browser profile
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        8
+	description  Fake saved passwords + cookies. Opera GX is the gamers' browser, on every stealer's list.
+	root         {roaming}/com.operasoftware.OperaGX
+	marker       /Applications/Opera GX.app
+	marker       {home}/Applications/Opera GX.app
+	owner        opera gx
+	owner        opera gx helper
+	signer       (A2P9LX4JPN)|^Opera Software AS (|^Opera Norway AS (
+	file         local-state  audit  {root}/Local State
+	file         login-data   audit  {root}/Default/Login Data
+	file         cookies      audit  {root}/Default/Cookies
+	file         web-data     audit  {root}/Default/Web Data
+	file         preferences  -      {root}/Default/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {root}/Default/Local Storage/leveldb/{leveldb:opera-gx-web:000003.log}
+	file         leveldb-current  -      {root}/Default/Local Storage/leveldb/CURRENT
+
+# ---- Browsers you do use: a fake profile inside the real one ----
+
+bait chrome-profile
+	name         extra profile inside your Chrome
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        3
+	description  A fake profile next to your real ones. Stealers take every profile; Chrome never opens this one.
+	owner        Google Chrome
+	signer       (EQHXZ8M8AV)
+	inside       {roaming}/Google/Chrome
+	host         /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+	host         {home}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:chrome-profile-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait chrome-first
+	name         first-in-line profile inside your Chrome
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        9
+	description  A second fake profile, named so that it comes before your own when a program lists Chrome's folder: stealers that walk the folder open it first. Chrome never opens it.
+	first        yes
+	owner        Google Chrome
+	signer       (EQHXZ8M8AV)
+	inside       {roaming}/Google/Chrome
+	host         /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+	host         {home}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:chrome-first-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait brave-profile
+	name         extra profile inside your Brave
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        3
+	description  A fake profile next to your real ones. Stealers take every profile; Brave never opens this one.
+	owner        Brave Browser
+	signer       (KL8N8XSYF4)
+	inside       {roaming}/BraveSoftware/Brave-Browser
+	host         /Applications/Brave Browser.app/Contents/MacOS/Brave Browser
+	host         {home}/Applications/Brave Browser.app/Contents/MacOS/Brave Browser
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:brave-profile-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait brave-first
+	name         first-in-line profile inside your Brave
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        9
+	description  A second fake profile, named so that it comes before your own when a program lists Brave's folder: stealers that walk the folder open it first. Brave never opens it.
+	first        yes
+	owner        Brave Browser
+	signer       (KL8N8XSYF4)
+	inside       {roaming}/BraveSoftware/Brave-Browser
+	host         /Applications/Brave Browser.app/Contents/MacOS/Brave Browser
+	host         {home}/Applications/Brave Browser.app/Contents/MacOS/Brave Browser
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:brave-first-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait edge-profile
+	name         extra profile inside your Edge
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        3
+	description  A fake profile next to your real ones. Stealers take every profile; Edge never opens this one.
+	owner        Microsoft Edge
+	signer       (UBF8T346G9)
+	inside       {roaming}/Microsoft Edge
+	host         /Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge
+	host         {home}/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:edge-profile-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait edge-first
+	name         first-in-line profile inside your Edge
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        9
+	description  A second fake profile, named so that it comes before your own when a program lists Edge's folder: stealers that walk the folder open it first. Edge never opens it.
+	first        yes
+	owner        Microsoft Edge
+	signer       (UBF8T346G9)
+	inside       {roaming}/Microsoft Edge
+	host         /Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge
+	host         {home}/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:edge-first-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait vivaldi-profile
+	name         extra profile inside your Vivaldi
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        3
+	description  A fake profile next to your real ones. Stealers take every profile; Vivaldi never opens this one.
+	owner        Vivaldi
+	signer       (4XF3XNRN6Y)
+	inside       {roaming}/Vivaldi
+	host         /Applications/Vivaldi.app/Contents/MacOS/Vivaldi
+	host         {home}/Applications/Vivaldi.app/Contents/MacOS/Vivaldi
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:vivaldi-profile-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait arc-profile
+	name         extra profile inside your Arc
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        3
+	description  A fake profile next to your real ones. Stealers take every profile; Arc never opens this one.
+	owner        Arc
+	signer       (S6N382Y83G)|^The Browser Company of New York Inc. (
+	inside       {roaming}/Arc/User Data
+	host         /Applications/Arc.app/Contents/MacOS/Arc
+	host         {home}/Applications/Arc.app/Contents/MacOS/Arc
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:arc-profile-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait firefox-profile
+	name         extra profile inside your Firefox
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        4
+	description  A fake profile next to your real ones. Stealers take every profile; Firefox never opens this one.
+	owner        firefox
+	owner        firefox-bin
+	owner        firefox-esr
+	owner        firefox.exe
+	signer       (43AQ936H96)
+	inside       {roaming}/Firefox
+	host         /Applications/Firefox.app/Contents/MacOS/firefox
+	host         {home}/Applications/Firefox.app/Contents/MacOS/firefox
+	host         /Applications/Firefox Developer Edition.app/Contents/MacOS/firefox
+	host         /Applications/Firefox Nightly.app/Contents/MacOS/firefox
+	host         {home}/Applications/Firefox Developer Edition.app/Contents/MacOS/firefox
+	host         {home}/Applications/Firefox Nightly.app/Contents/MacOS/firefox
+	profiles     profiles.ini
+	profile-dir  Profiles
+	file         firefox-logins   audit  {inside}/Profiles/{extra-profile}/logins.json
+	file         firefox-logins-db audit  {inside}/Profiles/{extra-profile}/logins.db
+	file         firefox-key4     audit  {inside}/Profiles/{extra-profile}/key4.db
+	file         firefox-cookies  audit  {inside}/Profiles/{extra-profile}/cookies.sqlite
+	file         firefox-times    -      {inside}/Profiles/{extra-profile}/times.json
+
+# ---- Wallets ----
+
+bait metamask
+	name         MetaMask wallet (inside a fake browser)
+	category     Wallets
+	kind         decoy
+	default      yes
+	requires     vivaldi yandex brave
+	description  The most targeted wallet extension. Lives inside one of the fake browser profiles.
+	file         metamask-log      audit  {decoy-browser}/Default/Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/{leveldb:metamask:000003.log}
+	file         leveldb-current   audit  {decoy-browser}/Default/Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/CURRENT
+	file         empty             -      {decoy-browser}/Default/Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/LOCK
+	file         leveldb-manifest  -      {decoy-browser}/Default/Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/MANIFEST-000001
+
+bait exodus
+	name         Exodus wallet
+	category     Wallets
+	kind         decoy
+	default      yes
+	description  Fake seed.seco + passphrase.json, where every Mac stealer looks.
+	root         {roaming}/Exodus
+	marker       /Applications/Exodus.app
+	marker       {home}/Applications/Exodus.app
+	owner        exodus
+	signer       (VK5Q293EVL)
+	file         exodus-seco        audit  {root}/exodus.wallet/seed.seco
+	file         exodus-passphrase  audit  {root}/exodus.wallet/passphrase.json
+	file         exodus-seco        audit  {root}/exodus.wallet/info.seco
+
+bait atomic
+	name         Atomic Wallet
+	category     Wallets
+	kind         decoy
+	default      yes
+	description  Fake wallet storage.
+	root         {roaming}/atomic
+	marker       /Applications/Atomic Wallet.app
+	marker       {home}/Applications/Atomic Wallet.app
+	owner        atomic wallet
+	signer       (LHKPAAU85B)|^ATOMIC PROTOCOL SYSTEMS OÜ (
+	file         atomic-log       audit  {root}/Local Storage/leveldb/{leveldb:atomic:000003.log}
+	file         leveldb-current  audit  {root}/Local Storage/leveldb/CURRENT
+
+bait electrum
+	name         Electrum wallet
+	category     Wallets
+	kind         decoy
+	default      yes
+	description  Fake default_wallet file, where every wallet stealer looks.
+	root         {home}/.electrum
+	marker       /Applications/Electrum.app
+	marker       {home}/Applications/Electrum.app
+	owner        electrum
+	owner        run_electrum
+	signer       (L6P37P7P56)
+	file         electrum-wallet  audit  {root}/wallets/default_wallet
+	file         electrum-config  -      {root}/config
+
+# ---- Apps ----
+
+bait telegram
+	name         Telegram Desktop session
+	category     Apps
+	kind         decoy
+	default      yes
+	description  Stolen tdata = logged-in Telegram account.
+	root         {roaming}/Telegram Desktop
+	marker       /Applications/Telegram Desktop.app
+	marker       {home}/Applications/Telegram Desktop.app
+	owner        telegram
+	signer       (6N38VWS5BX)|(C67CF9S4VU)|^Telegram FZ-LLC (
+	file         telegram-tdf  audit  {root}/tdata/key_datas
+	file         telegram-tdf  audit  {root}/tdata/D877F783D5D3EF8C/maps
+	file         telegram-tdf  audit  {root}/tdata/D877F783D5D3EF8Cs
+
+bait discord
+	name         Discord token store
+	category     Apps
+	kind         decoy
+	default      yes
+	description  Token grabbers read Discord's Local Storage.
+	root         {roaming}/discord
+	marker       /Applications/Discord.app
+	marker       {home}/Applications/Discord.app
+	# Its own installer keeps the app it runs here, one folder per version
+	# (the final Mac run, 2026-12-15): genuine only by its signature.
+	marker       {roaming}/discord/app-*/Discord.app
+	owner        discord
+	owner        discord helper
+	signer       (53Q6R32WPB)
+	file         discord-ldb      audit  {root}/Local Storage/leveldb/{leveldb:discord:000005.ldb}
+	file         leveldb-current  audit  {root}/Local Storage/leveldb/CURRENT
+	file         empty            -      {root}/Local Storage/leveldb/LOCK
+	# Its key to the token, which token grabbers read first (installs from
+	# before this have it once the bait is planted again).
+	file         discord-local-state  audit  {root}/Local State
+
+bait discord-ptb
+	name         Discord PTB token store
+	category     Apps
+	kind         decoy
+	default      yes
+	since        9
+	description  Token grabbers go through every Discord app's Local Storage, the test builds too. You don't have Discord PTB, so nothing of yours reads this one.
+	root         {roaming}/discordptb
+	marker       /Applications/Discord PTB.app
+	marker       {home}/Applications/Discord PTB.app
+	# Its own installer keeps the app it runs here, one folder per version
+	# (the final Mac run, 2026-12-15): genuine only by its signature.
+	marker       {roaming}/discordptb/app-*/Discord PTB.app
+	owner        discord ptb
+	owner        discord ptb helper
+	signer       (53Q6R32WPB)|^Discord, Inc. (
+	file         discord-ldb      audit  {root}/Local Storage/leveldb/{leveldb:discord-ptb:000005.ldb}
+	file         leveldb-current  audit  {root}/Local Storage/leveldb/CURRENT
+	file         empty            -      {root}/Local Storage/leveldb/LOCK
+	file         discord-local-state  audit  {root}/Local State
+
+bait discord-canary
+	name         Discord Canary token store
+	category     Apps
+	kind         decoy
+	default      yes
+	since        9
+	description  Token grabbers go through every Discord app's Local Storage, the test builds too. You don't have Discord Canary, so nothing of yours reads this one.
+	root         {roaming}/discordcanary
+	marker       /Applications/Discord Canary.app
+	marker       {home}/Applications/Discord Canary.app
+	# Its own installer keeps the app it runs here, one folder per version
+	# (the final Mac run, 2026-12-15): genuine only by its signature.
+	marker       {roaming}/discordcanary/app-*/Discord Canary.app
+	owner        discord canary
+	owner        discord canary helper
+	signer       (53Q6R32WPB)|^Discord, Inc. (
+	file         discord-ldb      audit  {root}/Local Storage/leveldb/{leveldb:discord-canary:000005.ldb}
+	file         leveldb-current  audit  {root}/Local Storage/leveldb/CURRENT
+	file         empty            -      {root}/Local Storage/leveldb/LOCK
+	file         discord-local-state  audit  {root}/Local State
+
+# Experiment (baits/inner.go): a bait inside the real Discord's own login
+# folder, beside Discord's files, under a name LevelDB never takes for one
+# of its own. Planted by the service only while its switch is on, only
+# where Discord is installed and has made that folder.
+bait inner-discord
+	name         first-in-line bait inside your Discord login (experiment)
+	category     Apps
+	kind         decoy
+	description  An experiment, off unless switched on (aba experiment discord-inner-bait on): one fake file inside your real Discord's login folder, named so that it comes first when a program lists that folder. Token grabbers read that folder file by file and open it first. Discord itself never opens it.
+	experimental discord-inner-bait
+	within       {roaming}/discord/Local Storage/leveldb
+	host         /Applications/Discord.app/Contents/MacOS/Discord
+	host         {home}/Applications/Discord.app/Contents/MacOS/Discord
+	owner        discord
+	owner        discord helper
+	signer       (53Q6R32WPB)
+	file         discord-ldb  audit  {within}/{inner-first:inner-discord}
+
+
+bait inner-discord-ptb
+	name         first-in-line bait inside your Discord PTB login (experiment)
+	category     Apps
+	kind         decoy
+	description  An experiment, off unless switched on (aba experiment discord-inner-bait on): one fake file inside your real Discord's login folder, named so that it comes first when a program lists that folder. Token grabbers read that folder file by file and open it first. Discord itself never opens it.
+	experimental discord-inner-bait
+	within       {roaming}/discordptb/Local Storage/leveldb
+	host         /Applications/Discord PTB.app/Contents/MacOS/Discord PTB
+	host         {home}/Applications/Discord PTB.app/Contents/MacOS/Discord PTB
+	owner        discord ptb
+	owner        discord ptb helper
+	signer       (53Q6R32WPB)|^Discord, Inc. (
+	file         discord-ldb  audit  {within}/{inner-first:inner-discord-ptb}
+
+
+bait inner-discord-canary
+	name         first-in-line bait inside your Discord Canary login (experiment)
+	category     Apps
+	kind         decoy
+	description  An experiment, off unless switched on (aba experiment discord-inner-bait on): one fake file inside your real Discord's login folder, named so that it comes first when a program lists that folder. Token grabbers read that folder file by file and open it first. Discord itself never opens it.
+	experimental discord-inner-bait
+	within       {roaming}/discordcanary/Local Storage/leveldb
+	host         /Applications/Discord Canary.app/Contents/MacOS/Discord Canary
+	host         {home}/Applications/Discord Canary.app/Contents/MacOS/Discord Canary
+	owner        discord canary
+	owner        discord canary helper
+	signer       (53Q6R32WPB)|^Discord, Inc. (
+	file         discord-ldb  audit  {within}/{inner-first:inner-discord-canary}
+
+
+bait filezilla
+	name         FileZilla saved servers
+	category     Apps
+	kind         decoy
+	default      yes
+	description  Saved FTP/SFTP logins.
+	root         {home}/.config/filezilla
+	marker       /Applications/FileZilla.app
+	marker       {home}/Applications/FileZilla.app
+	owner        filezilla
+	signer       (5VPGKXL75N)|^Tim Kosse (
+	file         filezilla-sites   audit,text,lf  {root}/sitemanager.xml
+	file         filezilla-recent  audit,text,lf  {root}/recentservers.xml
+
+# ---- What remote-access trojans' password modules go for ----
+# Mail clients, saved SFTP and remote-desktop sessions, VPN profiles and a
+# password manager's vault: the "password recovery" plugins of RATs and
+# what remote operators download. Each is a decoy like the others: planted
+# only where the app isn't installed, and retired when the genuine one is.
+# Not here: stores kept in the registry (PuTTY and KiTTY sessions, Outlook's
+# accounts, VNC passwords, WinSCP's default settings), Foxmail (kept in its
+# own install folder), and AnyDesk (often run without installing, from
+# Downloads, when it would read a decoy of its own).
+
+bait thunderbird
+	name         Thunderbird mail profile
+	category     Apps
+	kind         decoy
+	since        10
+	description  Fake saved mail logins (logins.json + key4.db).
+	caveat       If you install Thunderbird later it may pick up this fake profile before ABA retires it.
+	root         {home}/Library/Thunderbird
+	marker       /Applications/Thunderbird.app
+	marker       {home}/Applications/Thunderbird.app
+	owner        thunderbird
+	signer       (43AQ936H96)
+	file         firefox-profiles-ini  -      {root}/profiles.ini
+	file         thunderbird-logins    audit  {root}/Profiles/{firefox-default}/logins.json
+	file         firefox-key4          audit  {root}/Profiles/{firefox-default}/key4.db
+	file         thunderbird-prefs     audit  {root}/Profiles/{firefox-default}/prefs.js
+
+bait cyberduck
+	name         Cyberduck bookmarks
+	category     Apps
+	kind         decoy
+	default      yes
+	since        10
+	description  A saved SFTP server and its account.
+	root         {home}/Library/Group Containers/G69SCX94XU.duck
+	marker       /Applications/Cyberduck.app
+	marker       {home}/Applications/Cyberduck.app
+	owner        cyberduck
+	signer       (G69SCX94XU)|^David Kocher (
+	file         cyberduck-bookmark  audit,text,lf  {root}/Library/Application Support/duck/Bookmarks/{pick:duck:duck}
+
+bait tunnelblick
+	name         Tunnelblick VPN profile
+	category     Apps
+	kind         decoy
+	default      yes
+	since        10
+	description  A fake VPN profile with its keys, where Tunnelblick keeps them.
+	caveat       If you install Tunnelblick later it lists this fake profile until ABA retires it.
+	root         {roaming}/Tunnelblick
+	marker       /Applications/Tunnelblick.app
+	owner        tunnelblick
+	signer       (Z2SG5H3HC8)|^Jonathan Bullard (
+	file         ovpn  audit,text,lf  {root}/Configurations/{pick:tblk:tblk}/Contents/Resources/config.ovpn
+
+bait bitwarden
+	name         Bitwarden vault
+	category     Apps
+	kind         decoy
+	since        10
+	description  A fake encrypted password vault, which stealers take to crack offline.
+	caveat       If you install Bitwarden later it may show this fake account until ABA retires it.
+	root         {roaming}/Bitwarden
+	marker       /Applications/Bitwarden.app
+	marker       {home}/Applications/Bitwarden.app
+	owner        bitwarden
+	signer       (LTZ2PFU5D6)|^Bitwarden Inc (|^8bit Solutions LLC (
+	file         bitwarden-data  audit  {root}/data.json
+
+# ---- Games and streaming ----
+# What free stealers spread to players (fake cheats, mods and cracks:
+# Arcane, Stealka, the Python and .NET grabbers sold to beginners) go for.
+# Each is a decoy like the others: planted only where the game isn't there,
+# and retired when the genuine one is.
+# (Cthulhu, a kin of Atomic, takes Minecraft's accounts.) Not Roblox: where
+# it keeps its sign-in on a Mac isn't known well enough to fake it, and Mac
+# stealers aren't known to look. Not Riot or Epic either: their stealers
+# are Windows ones. On a Mac, Steam.app only fetches the real client into
+# Steam's data folder: a client there signed by Valve is Steam installed.
+
+bait steam
+	name         Steam login
+	category     Apps
+	kind         decoy
+	default      yes
+	since        8
+	description  Fake Steam sign-in files (loginusers.vdf, config.vdf, Steam Guard).
+	root         {roaming}/Steam
+	marker       /Applications/Steam.app
+	marker       {home}/Applications/Steam.app
+	marker       {roaming}/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx
+	owner        steam_osx
+	owner        steam helper
+	owner        steamwebhelper
+	signer       (MXGJJ98X76)|^Valve Corporation (
+	file         steam-loginusers  audit,text  {root}/config/loginusers.vdf
+	file         steam-config      audit,text  {root}/config/config.vdf
+	file         steam-local       audit,text  {root}/local.vdf
+	file         steam-sentry      audit       {root}/{pick:ssfn:ssfn}
+
+bait minecraft
+	name         Minecraft accounts
+	category     Apps
+	kind         decoy
+	default      yes
+	since        8
+	description  Fake Minecraft Launcher account and game token.
+	root         {roaming}/minecraft
+	marker       /Applications/Minecraft.app
+	marker       {home}/Applications/Minecraft.app
+	owner        launcher
+	owner        minecraft
+	signer       (UBF8T346G9)|^Microsoft Corporation (|Mojang
+	file         minecraft-accounts  audit,text  {root}/launcher_accounts.json
+
+bait lunar
+	name         Lunar Client accounts
+	category     Apps
+	kind         decoy
+	default      yes
+	since        8
+	description  Fake Lunar Client accounts, a favourite of stealers hidden in Minecraft cheats.
+	root         {home}/.lunarclient
+	marker       /Applications/Lunar Client.app
+	marker       {home}/Applications/Lunar Client.app
+	owner        lunar client
+	owner        lunar client helper
+	signer       (8P6J755K35)|^Moonsworth, LLC (
+	file         lunar-accounts  audit,text  {root}/settings/game/accounts.json
+
+bait obs
+	name         OBS stream key
+	category     Apps
+	kind         decoy
+	default      yes
+	since        8
+	description  A fake Twitch stream key in OBS's settings. A stolen key lets someone stream as you.
+	root         {roaming}/obs-studio
+	marker       /Applications/OBS.app
+	marker       {home}/Applications/OBS.app
+	owner        obs
+	signer       (2MMRE5MTB8)
+	file         obs-service  audit,text  {root}/basic/profiles/Untitled/service.json
+
+bait epic
+	name         Epic Games login
+	category     Apps
+	kind         decoy
+	default      yes
+	since        8
+	description  A fake saved sign-in of the Epic Games Launcher (Fortnite).
+	root         {roaming}/Epic/EpicGamesLauncher
+	marker       /Applications/Epic Games Launcher.app
+	marker       {home}/Applications/Epic Games Launcher.app
+	owner        epicgameslauncher
+	owner        epicwebhelper
+	signer       (96DBZ92D3Y)|^Epic Games International, S.a.r.l. (
+	file         epic-settings-mac  audit,text,lf  {root}/Saved/Config/Mac/GameUserSettings.ini
+
+# ---- Developer credentials ----
+
+bait ssh-key
+	name         spare SSH key (~/.ssh)
+	category     Credentials
+	kind         decoy
+	default      yes
+	description  A private key under a name ssh never tries by itself. Grabbers copy every key in .ssh.
+	file         ssh-key  audit  {home}/.ssh/{pick:ssh:ssh}
+
+bait git-credentials
+	name         saved git passwords (~/.git-credentials)
+	category     Credentials
+	kind         decoy
+	default      yes
+	description  Where git keeps passwords in plain text when told to. Yours doesn't use it; stealers always look.
+	root         {home}/.git-credentials
+	file         git-credentials  audit,text  {home}/.git-credentials
+
+bait aws
+	name         AWS credentials backup (~/.aws)
+	category     Credentials
+	kind         canary
+	default      yes
+	description  A backup copy of AWS keys, which no AWS tool reads. With canary tokens on, the keys email you if anyone ever uses them.
+	file         aws-credentials  audit,text,lf  {home}/.aws/{pick:aws:aws}
+
+
+
+# ---- Wallet apps whose code is the person's to change ----
+
+wallet-app exodus
+	name     Exodus
+	site     exodus.com
+	install  /Applications/Exodus.app
+	install  {home}/Applications/Exodus.app
+
+wallet-app atomic
+	name     Atomic Wallet
+	site     atomicwallet.io
+	install  /Applications/Atomic Wallet.app
+	install  {home}/Applications/Atomic Wallet.app
+
+system linux
+
+chromium-secret  Local State
+chromium-secret  */Login Data
+chromium-secret  */Login Data For Account
+chromium-secret  */Ya Passman Data
+chromium-secret  */Cookies
+chromium-secret  */Network/Cookies
+chromium-secret  */Web Data
+chromium-secret  */Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/*
+
+# Wallet add-ons other than MetaMask: stealers carry long lists of these
+# and take the add-on's storage from every profile. Listed so ABA knows a
+# read of them is a read of your wallet (and names the wallet).
+wallet-addon  MetaMask|*/Local Extension Settings/ejbalbakoplchlghecdalmeeeajnimhm/*
+wallet-addon  Phantom|*/Local Extension Settings/bfnaelmomeimhlpmgjnjophhpkkoljpa/*
+wallet-addon  Coinbase Wallet|*/Local Extension Settings/hnfanknocfeofbddgcijnmhnfnkdnaad/*
+wallet-addon  Trust Wallet|*/Local Extension Settings/egjidjbpglichdcondbcbdnbeeppgdph/*
+wallet-addon  Rabby|*/Local Extension Settings/acmacodkjbdgmoleebolmdjonilkdbch/*
+wallet-addon  OKX Wallet|*/Local Extension Settings/mcohilncbfahbmgdjkbpemcciiolgcge/*
+wallet-addon  Keplr|*/Local Extension Settings/dmkamcknogkgcdfhhbddcghachkejeap/*
+wallet-addon  Ronin Wallet|*/Local Extension Settings/fnjhmkhhmkbjkkabndcnnogagogbneec/*
+wallet-addon  TronLink|*/Local Extension Settings/ibnejdfjmmkpcnlpebklmnkoeoihofec/*
+wallet-addon  Binance Wallet|*/Local Extension Settings/fhbohimaelbohpjbbldcngcnapndodjp/*
+wallet-addon  Exodus Web3 Wallet|*/Local Extension Settings/aholpfdialjgjfhomihkjbmgjidlcdno/*
+wallet-addon  Solflare|*/Local Extension Settings/bhhhlbepdkbapadjdnnojkbgioiodbic/*
+wallet-addon  Backpack|*/Local Extension Settings/aflkmfhebedbjioipglgcbcmnbpgliof/*
+wallet-addon  Bitget Wallet|*/Local Extension Settings/jiidiaalihmmhddjgbnbgdfflelocpak/*
+wallet-addon  Coin98|*/Local Extension Settings/aeachknmefphepccionboohckonoeemg/*
+wallet-addon  Yoroi|*/Local Extension Settings/ffnbelfdoeiohenkjibnmadjiehjhajb/*
+
+firefox-secret  */logins.json
+firefox-secret  */logins.db
+firefox-secret  */key4.db
+firefox-secret  */cookies.sqlite
+
+# Wallet add-ons in Firefox-family browsers, by their ID on
+# addons.mozilla.org (the maker's own listing). Firefox keeps an add-on's
+# data under a folder named anew for every install; ABA finds it through
+# the profile's prefs.js, and a read of it is a read of your wallet.
+firefox-wallet  MetaMask|webextension@metamask.io
+firefox-wallet  Phantom|{7c42eea1-b3e4-4be4-a56f-82a5852b12dc}
+firefox-wallet  Keplr|keplr-extension@keplr.app
+firefox-wallet  Ronin Wallet|ronin-wallet@axieinfinity.com
+firefox-wallet  Solflare|{6d72262a-b243-4dc6-8f4f-be96c74e0a86}
+firefox-wallet  Yoroi|{530f7c6c-6077-4703-8f71-cb368c663e35}
+
+# Browsers built from Firefox that ABA plants no fake profile in: their real
+# passwords, cookies and wallet add-ons are guarded too. Each has its own
+# owner rule: its program's name, where it installs, and its maker's
+# signature, read from the published build ("installed yes": a build its
+# maker doesn't sign, its own only where an installer put it in a folder only
+# root writes to; never a name alone). The part after @ is how it was installed.
+# Linux: their own folder (~/.<name>), the newer one (~/.config/<name>), and
+# each as a flatpak; Firefox's newer snap folder (its newer flatpak folder is
+# the firefox-flatpak-xdg-profile bait's, below).
+store firefox-profile@snap-xdg
+	name       your Firefox (snap)
+	kind       browser
+	root       {home}/snap/firefox/common/.config/mozilla/firefox
+	match      */logins.json
+	match      */logins.db
+	match      */key4.db
+	match      */cookies.sqlite
+store librewolf
+	name       your LibreWolf
+	kind       browser
+	root       {home}/.librewolf
+	match      */logins.json
+	match      */logins.db
+	match      */key4.db
+	match      */cookies.sqlite
+	owner      librewolf
+	signer     librewolf
+	host       /usr/share/librewolf/librewolf
+	host       /usr/lib/librewolf/librewolf
+store librewolf@xdg
+	name       your LibreWolf
+	kind       browser
+	root       {roaming}/librewolf
+	match      */logins.json
+	match      */logins.db
+	match      */key4.db
+	match      */cookies.sqlite
+store librewolf@flatpak
+	name       your LibreWolf (flatpak)
+	kind       browser
+	root       {home}/.var/app/io.gitlab.librewolf-community/.librewolf
+	match      */logins.json
+	match      */logins.db
+	match      */key4.db
+	match      */cookies.sqlite
+store librewolf@flatpak-xdg
+	name       your LibreWolf (flatpak)
+	kind       browser
+	root       {home}/.var/app/io.gitlab.librewolf-community/config/librewolf
+	match      */logins.json
+	match      */logins.db
+	match      */key4.db
+	match      */cookies.sqlite
+store waterfox
+	name       your Waterfox
+	kind       browser
+	root       {home}/.waterfox
+	match      */logins.json
+	match      */logins.db
+	match      */key4.db
+	match      */cookies.sqlite
+	owner      waterfox
+	signer     waterfox
+	host       /opt/waterfox/waterfox
+	host       /usr/lib/waterfox/waterfox
+store waterfox@xdg
+	name       your Waterfox
+	kind       browser
+	root       {roaming}/waterfox
+	match      */logins.json
+	match      */logins.db
+	match      */key4.db
+	match      */cookies.sqlite
+store waterfox@flatpak
+	name       your Waterfox (flatpak)
+	kind       browser
+	root       {home}/.var/app/net.waterfox.waterfox/.waterfox
+	match      */logins.json
+	match      */logins.db
+	match      */key4.db
+	match      */cookies.sqlite
+store waterfox@flatpak-xdg
+	name       your Waterfox (flatpak)
+	kind       browser
+	root       {home}/.var/app/net.waterfox.waterfox/config/waterfox
+	match      */logins.json
+	match      */logins.db
+	match      */key4.db
+	match      */cookies.sqlite
+store zen
+	name       your Zen
+	kind       browser
+	root       {home}/.zen
+	match      */logins.json
+	match      */logins.db
+	match      */key4.db
+	match      */cookies.sqlite
+	owner      zen
+	owner      zen-bin
+	signer     zen-browser|zen_browser
+	host       /opt/zen/zen
+	host       /opt/zen-browser/zen
+	host       /opt/zen-browser-bin/zen-bin
+store zen@xdg
+	name       your Zen
+	kind       browser
+	root       {roaming}/zen
+	match      */logins.json
+	match      */logins.db
+	match      */key4.db
+	match      */cookies.sqlite
+store zen@flatpak
+	name       your Zen (flatpak)
+	kind       browser
+	root       {home}/.var/app/app.zen_browser.zen/.zen
+	match      */logins.json
+	match      */logins.db
+	match      */key4.db
+	match      */cookies.sqlite
+store zen@flatpak-xdg
+	name       your Zen (flatpak)
+	kind       browser
+	root       {home}/.var/app/app.zen_browser.zen/config/zen
+	match      */logins.json
+	match      */logins.db
+	match      */key4.db
+	match      */cookies.sqlite
+store floorp
+	name       your Floorp
+	kind       browser
+	root       {home}/.floorp
+	match      */logins.json
+	match      */logins.db
+	match      */key4.db
+	match      */cookies.sqlite
+	owner      floorp
+	signer     floorp
+	host       /usr/lib/floorp/floorp
+	host       /opt/floorp/floorp
+store floorp@xdg
+	name       your Floorp
+	kind       browser
+	root       {roaming}/floorp
+	match      */logins.json
+	match      */logins.db
+	match      */key4.db
+	match      */cookies.sqlite
+store floorp@flatpak
+	name       your Floorp (flatpak)
+	kind       browser
+	root       {home}/.var/app/one.ablaze.floorp/.floorp
+	match      */logins.json
+	match      */logins.db
+	match      */key4.db
+	match      */cookies.sqlite
+store floorp@flatpak-xdg
+	name       your Floorp (flatpak)
+	kind       browser
+	root       {home}/.var/app/one.ablaze.floorp/config/floorp
+	match      */logins.json
+	match      */logins.db
+	match      */key4.db
+	match      */cookies.sqlite
+
+# A real store's file read for its saved passwords ("read your real Chrome's
+# saved passwords", the app says).
+passwords-file  Login Data
+passwords-file  logins.json
+passwords-file  logins.db
+passwords-file  key4.db
+
+store ssh
+	name   your SSH keys
+	kind   keys
+	root   {home}/.ssh
+	match  id_*
+	match  *.pem
+	skip   *.pub
+store aws-keys
+	name   your AWS keys
+	kind   keys
+	root   {home}/.aws
+	match  credentials
+store keyring
+	name   your desktop's password store (GNOME Keyring or KWallet)
+	kind   keys
+	root   {home}/.local/share
+	match  keyrings/*.keyring
+	match  kwalletd/*.kwl
+# Telegram and Discord installed as a snap or a flatpak keep their data in
+# the package's own folder, not where the baits below imitate them: those
+# folders are watched for "Protect my real data" too (nothing is planted).
+# The part after @ is how; the app is the part before it.
+store telegram@snap
+	name   your Telegram Desktop session (snap)
+	kind   session
+	root   {home}/snap/telegram-desktop/current/.local/share/TelegramDesktop
+	match  tdata/key_datas
+	match  tdata/D877F783D5D3EF8C/maps
+	match  tdata/D877F783D5D3EF8Cs
+store telegram@flatpak
+	name   your Telegram Desktop session (flatpak)
+	kind   session
+	root   {home}/.var/app/org.telegram.desktop/data/TelegramDesktop
+	match  tdata/key_datas
+	match  tdata/D877F783D5D3EF8C/maps
+	match  tdata/D877F783D5D3EF8Cs
+store discord@snap
+	name   your Discord token store (snap)
+	kind   session
+	root   {home}/snap/discord/current/.config/discord
+	match  Local Storage/leveldb/*.ldb
+	match  Local Storage/leveldb/*.log
+	match  Local State
+store discord@flatpak
+	name   your Discord token store (flatpak)
+	kind   session
+	root   {home}/.var/app/com.discordapp.Discord/config/discord
+	match  Local Storage/leveldb/*.ldb
+	match  Local Storage/leveldb/*.log
+	match  Local State
+# Developer keys (package engine's devkeys.go): read alone, each is a line in
+# the log, as SSH and AWS keys always were; a program from Downloads, a temp
+# folder or a folder marked untrusted going through three kinds of them at
+# once (or two and a browser's, wallet's or chat app's) is frozen.
+store gcloud-keys
+	name   your Google Cloud keys
+	kind   keys
+	root   {roaming}/gcloud
+	match  application_default_credentials.json
+	match  credentials.db
+	match  access_tokens.db
+	match  legacy_credentials/*/adc.json
+store azure-keys
+	name   your Azure login
+	kind   keys
+	root   {home}/.azure
+	match  msal_token_cache.json
+	match  msal_token_cache.bin
+	match  accessTokens.json
+	match  service_principal_entries.json
+	match  service_principal_entries.bin
+store kube-config
+	name   your Kubernetes login
+	kind   keys
+	root   {home}/.kube
+	match  config
+store docker-config
+	name   your Docker login
+	kind   keys
+	root   {home}/.docker
+	match  config.json
+# (Docker as a snap keeps it in the snap's own home; kubectl, gcloud and aws
+# snaps are classic and use the usual folders.)
+store docker-config@snap
+	name   your Docker login (snap)
+	kind   keys
+	root   {home}/snap/docker/current/.docker
+	match  config.json
+store cargo-token
+	name   your Cargo token
+	kind   keys
+	root   {home}/.cargo
+	match  credentials.toml
+	match  credentials
+store gnupg-keys
+	name   your GnuPG private keys
+	kind   keys
+	root   {home}/.gnupg
+	match  private-keys-v1.d/*.key
+	match  secring.gpg
+store npm-token
+	name   your npm token
+	kind   keys
+	root   {home}
+	match  .npmrc
+store pypi-token
+	name   your PyPI token
+	kind   keys
+	root   {home}
+	match  .pypirc
+store git-store
+	name   your git credentials store
+	kind   keys
+	root   {home}/.config/git
+	match  credentials
+
+# Names of the first-in-line fake profiles (a "first" bait): each lists before "Default" by name.
+pool first-profile  Backup Default|Account Profile|Backup Profile|Business Profile|Copy of Default|Archive Profile|Alt Profile|Admin Profile
+pool passwords  passwords.txt|my passwords.txt|Passwords.txt|password list.txt|logins and passwords.txt|pass.txt|accounts and passwords.txt|passwords backup.txt
+pool seed       wallet recovery phrase.txt|seed phrase.txt|metamask seed.txt|crypto wallet seed.txt|ledger recovery phrase.txt|wallet backup seed.txt
+pool codes      google backup codes.txt|2fa backup codes.txt|backup-codes.txt|google 2fa codes.txt
+pool kdbx       Passwords.kdbx|Database.kdbx|keepass.kdbx|Personal.kdbx|passwords backup.kdbx
+pool ssh        id_rsa.bak|id_rsa.old|id_rsa_backup|id_rsa.orig|old_id_rsa|id_rsa_work|id_rsa.save
+pool aws        credentials.bak|credentials.old|credentials.backup|credentials.orig|credentials~|credentials.save
+pool remmina    group_rdp_office-pc_10-1-20-15.remmina|work_rdp_desktop_10-2-4-33.remmina|_rdp_office-pc_10-3-8-21.remmina|office_rdp_file-server_10-4-1-12.remmina
+
+# The baits for Linux: a starter set, chosen for what Linux stealers and
+# malicious npm and PyPI packages go after. Two rules decided what's in it:
+#
+#  - Never fake a file that real tools look for by themselves. ~/.aws/
+#    credentials, ~/.npmrc, ~/.netrc, ~/.kube/config and Google's
+#    application_default_credentials.json are read by every SDK and
+#    command-line tool on start-up, whether or not you use that service: a
+#    fake one would trip all day, and worse, the tools would use the fake
+#    credentials. So the credential baits are files only a stealer (or the
+#    one tool they belong to, when it isn't installed) ever opens: a spare
+#    SSH key under a name ssh never tries, a backup copy of the AWS
+#    credentials, ~/.git-credentials where git isn't set up to use it, the
+#    gcloud command's own token databases.
+#  - A decoy is only planted for an app that isn't there (its data folder
+#    doesn't exist, its program isn't installed), and a fake profile only
+#    inside a browser that is. A program counts as installed only where root
+#    installs (/usr/bin, /usr/local/bin, /snap/bin, /opt, flatpak's system
+#    folder): a folder of yours appearing proves nothing, and retiring a decoy
+#    for it is what a stealer would want.
+
+# ---- Files ----
+
+bait home-passwords
+	name         password list in your home folder
+	category     Files
+	kind         file
+	default      yes
+	hideable     yes
+	description  Scripts and package-based stealers sweep the home folder.
+	file         password-list  audit,text,lf  {home}/{pick:passwords-home:passwords}
+
+bait documents-passwords
+	name         password list in Documents
+	category     Files
+	kind         file
+	default      yes
+	hideable     yes
+	description  File grabbers sweep Documents for *.txt with names like password/wallet/seed.
+	file         password-list  audit,text,lf  {documents}/{pick:passwords-documents:passwords}
+
+bait seed-phrase
+	name         wallet recovery phrase (Documents)
+	category     Files
+	kind         file
+	default      yes
+	hideable     yes
+	description  Crypto stealers grep for 'seed', 'wallet', 'recovery'.
+	file         seed-phrase  audit,text,lf  {documents}/{pick:seed:seed}
+
+bait desktop-passwords
+	name         password list on the Desktop
+	category     Files
+	kind         file
+	default      yes
+	hideable     yes
+	description  The first folder file grabbers look in. You'll see it every day: don't open it.
+	file         password-list  audit,text,lf  {desktop}/{pick:passwords-desktop:passwords}
+
+bait backup-codes
+	name         2FA backup codes (Documents)
+	category     Files
+	kind         file
+	default      yes
+	hideable     yes
+	description  Backup codes bypass 2FA, so stealers grab them.
+	file         backup-codes  audit,text,lf  {documents}/{pick:codes:codes}
+
+bait keepass
+	name         KeePass database (Documents)
+	category     Files
+	kind         file
+	default      yes
+	description  Stealers collect *.kdbx files to crack offline. KeePassXC only opens the databases you open.
+	file         keepass  audit  {documents}/{pick:kdbx:kdbx}
+
+# ---- Browsers you don't use ----
+
+bait vivaldi
+	name         Vivaldi browser profile
+	category     Browsers
+	kind         decoy
+	default      yes
+	description  Fake saved passwords + cookies. Nothing legit reads them if you don't use Vivaldi.
+	root         {roaming}/vivaldi
+	marker       /usr/bin/vivaldi
+	marker       /usr/local/bin/vivaldi
+	marker       /snap/bin/vivaldi
+	marker       /usr/bin/vivaldi-stable
+	marker       /usr/local/bin/vivaldi-stable
+	marker       /snap/bin/vivaldi-stable
+	marker       /opt/vivaldi/vivaldi
+	marker       /var/lib/flatpak/app/com.vivaldi.Vivaldi
+	owner        vivaldi-bin
+	owner        vivaldi
+	signer       vivaldi
+	user-data    {roaming}/vivaldi
+	file         local-state  audit  {user-data}/Local State
+	file         login-data   audit  {user-data}/Default/Login Data
+	file         cookies      audit  {user-data}/Default/Cookies
+	file         web-data     audit  {user-data}/Default/Web Data
+	file         preferences  -      {user-data}/Default/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {user-data}/Default/Local Storage/leveldb/{leveldb:vivaldi-web:000003.log}
+	file         leveldb-current  -      {user-data}/Default/Local Storage/leveldb/CURRENT
+
+bait brave
+	name         Brave browser profile
+	category     Browsers
+	kind         decoy
+	default      yes
+	description  Fake saved passwords + cookies.
+	root         {roaming}/BraveSoftware
+	marker       /usr/bin/brave-browser
+	marker       /usr/local/bin/brave-browser
+	marker       /snap/bin/brave-browser
+	marker       /usr/bin/brave-browser-stable
+	marker       /usr/local/bin/brave-browser-stable
+	marker       /snap/bin/brave-browser-stable
+	marker       /usr/bin/brave
+	marker       /usr/local/bin/brave
+	marker       /snap/bin/brave
+	marker       /opt/brave.com/brave/brave
+	marker       /var/lib/flatpak/app/com.brave.Browser
+	owner        brave
+	signer       brave
+	user-data    {roaming}/BraveSoftware/Brave-Browser
+	file         local-state  audit  {user-data}/Local State
+	file         login-data   audit  {user-data}/Default/Login Data
+	file         cookies      audit  {user-data}/Default/Cookies
+	file         web-data     audit  {user-data}/Default/Web Data
+	file         preferences  -      {user-data}/Default/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {user-data}/Default/Local Storage/leveldb/{leveldb:brave-web:000003.log}
+	file         leveldb-current  -      {user-data}/Default/Local Storage/leveldb/CURRENT
+
+bait opera
+	name         Opera browser profile
+	category     Browsers
+	kind         decoy
+	default      yes
+	description  Fake saved passwords + cookies.
+	root         {roaming}/opera
+	marker       /usr/bin/opera
+	marker       /usr/local/bin/opera
+	marker       /snap/bin/opera
+	marker       /usr/bin/opera-stable
+	marker       /usr/local/bin/opera-stable
+	marker       /snap/bin/opera-stable
+	marker       /usr/lib/x86_64-linux-gnu/opera/opera
+	marker       /usr/lib/aarch64-linux-gnu/opera/opera
+	marker       /var/lib/flatpak/app/com.opera.Opera
+	owner        opera
+	signer       opera
+	# Opera keeps its one profile right in its data folder.
+	file         local-state  audit  {root}/Local State
+	file         login-data   audit  {root}/Login Data
+	file         cookies      audit  {root}/Cookies
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {root}/Local Storage/leveldb/{leveldb:opera-web:000003.log}
+	file         leveldb-current  -      {root}/Local Storage/leveldb/CURRENT
+
+bait yandex
+	name         Yandex browser profile
+	category     Browsers
+	kind         decoy
+	default      yes
+	description  Yandex's password store is on every stealer's list.
+	root         {roaming}/yandex-browser
+	marker       /usr/bin/yandex-browser
+	marker       /usr/local/bin/yandex-browser
+	marker       /snap/bin/yandex-browser
+	marker       /usr/bin/yandex-browser-stable
+	marker       /usr/local/bin/yandex-browser-stable
+	marker       /snap/bin/yandex-browser-stable
+	marker       /opt/yandex/browser/yandex_browser
+	marker       /opt/yandex/browser/yandex-browser
+	owner        yandex_browser
+	owner        yandex-browser
+	signer       yandex
+	user-data    {roaming}/yandex-browser
+	file         local-state  audit  {user-data}/Local State
+	file         login-data   audit  {user-data}/Default/Ya Passman Data
+	file         cookies      audit  {user-data}/Default/Cookies
+	file         preferences  -      {user-data}/Default/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {user-data}/Default/Local Storage/leveldb/{leveldb:yandex-web:000003.log}
+	file         leveldb-current  -      {user-data}/Default/Local Storage/leveldb/CURRENT
+
+bait firefox
+	name         Firefox profile
+	category     Browsers
+	kind         decoy
+	description  Fake logins.json + key4.db, for a machine without Firefox.
+	caveat       If you install Firefox later it may pick up this fake profile before ABA retires it.
+	root         {home}/.mozilla/firefox
+	# The places a Firefox installs to: the distribution's package, Mozilla's
+	# tarball, the snap (Ubuntu's, with /usr/bin/firefox as the way to it)
+	# and the flatpak.
+	marker       /usr/bin/firefox
+	marker       /usr/local/bin/firefox
+	marker       /snap/bin/firefox
+	marker       /usr/bin/firefox-esr
+	marker       /usr/local/bin/firefox-esr
+	marker       /snap/bin/firefox-esr
+	marker       /usr/lib/firefox/firefox
+	marker       /usr/lib64/firefox/firefox
+	marker       /usr/lib/firefox-esr/firefox-esr
+	marker       /opt/firefox/firefox
+	marker       /snap/firefox/current/usr/lib/firefox/firefox
+	marker       /var/lib/flatpak/app/org.mozilla.firefox
+	owner        firefox
+	owner        firefox-bin
+	owner        firefox-esr
+	signer       firefox
+	file         firefox-profiles-ini-flat  lf     {root}/profiles.ini
+	file         firefox-logins             audit  {root}/{firefox-default}/logins.json
+	file         firefox-logins-db          audit  {root}/{firefox-default}/logins.db
+	file         firefox-key4               audit  {root}/{firefox-default}/key4.db
+	file         firefox-cookies            audit  {root}/{firefox-default}/cookies.sqlite
+
+# ---- Browsers you do use: a fake profile inside the real one ----
+# Firefox: Ubuntu's comes as a snap, others as a package or a flatpak, each
+# with its data in its own place. (Firefox from 2026 on makes new profiles
+# under ~/.config, the way other apps keep their data; older installs keep
+# ~/.mozilla.)
+
+bait firefox-profile
+	name         extra profile inside your Firefox
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        3
+	description  A fake profile next to your real ones. Stealers take every profile; Firefox never opens this one.
+	owner        firefox
+	owner        firefox-bin
+	owner        firefox-esr
+	owner        firefox.exe
+	signer       firefox
+	inside       {home}/.mozilla/firefox
+	host         /usr/lib/firefox/firefox
+	host         /usr/lib64/firefox/firefox
+	host         /usr/lib/firefox-esr/firefox-esr
+	host         /opt/firefox/firefox
+	host         /usr/lib/firefox-devedition/firefox
+	host         /usr/lib/firefox-nightly/firefox
+	host         /usr/lib/firefox-beta/firefox
+	host         /usr/lib/firefox-developer-edition/firefox
+	profiles     profiles.ini
+	file         firefox-logins   audit  {inside}/{extra-profile}/logins.json
+	file         firefox-logins-db audit  {inside}/{extra-profile}/logins.db
+	file         firefox-key4     audit  {inside}/{extra-profile}/key4.db
+	file         firefox-cookies  audit  {inside}/{extra-profile}/cookies.sqlite
+	file         firefox-times    -      {inside}/{extra-profile}/times.json
+
+bait firefox-xdg-profile
+	name         extra profile inside your Firefox
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        3
+	description  A fake profile next to your real ones. Stealers take every profile; Firefox never opens this one.
+	owner        firefox
+	owner        firefox-bin
+	owner        firefox-esr
+	owner        firefox.exe
+	signer       firefox
+	inside       {roaming}/mozilla/firefox
+	host         /usr/lib/firefox/firefox
+	host         /usr/lib64/firefox/firefox
+	host         /usr/lib/firefox-esr/firefox-esr
+	host         /opt/firefox/firefox
+	host         /usr/lib/firefox-devedition/firefox
+	host         /usr/lib/firefox-nightly/firefox
+	host         /usr/lib/firefox-beta/firefox
+	host         /usr/lib/firefox-developer-edition/firefox
+	profiles     profiles.ini
+	file         firefox-logins   audit  {inside}/{extra-profile}/logins.json
+	file         firefox-logins-db audit  {inside}/{extra-profile}/logins.db
+	file         firefox-key4     audit  {inside}/{extra-profile}/key4.db
+	file         firefox-cookies  audit  {inside}/{extra-profile}/cookies.sqlite
+	file         firefox-times    -      {inside}/{extra-profile}/times.json
+
+bait firefox-snap-profile
+	name         extra profile inside your Firefox (snap)
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        3
+	description  A fake profile next to your real ones. Stealers take every profile; Firefox (snap) never opens this one.
+	owner        firefox
+	owner        firefox-bin
+	owner        firefox-esr
+	owner        firefox.exe
+	signer       firefox
+	inside       {home}/snap/firefox/common/.mozilla/firefox
+	host         /snap/firefox/current/usr/lib/firefox/firefox
+	profiles     profiles.ini
+	file         firefox-logins   audit  {inside}/{extra-profile}/logins.json
+	file         firefox-logins-db audit  {inside}/{extra-profile}/logins.db
+	file         firefox-key4     audit  {inside}/{extra-profile}/key4.db
+	file         firefox-cookies  audit  {inside}/{extra-profile}/cookies.sqlite
+	file         firefox-times    -      {inside}/{extra-profile}/times.json
+
+bait firefox-flatpak-profile
+	name         extra profile inside your Firefox (flatpak)
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        3
+	description  A fake profile next to your real ones. Stealers take every profile; Firefox (flatpak) never opens this one.
+	owner        firefox
+	owner        firefox-bin
+	owner        firefox-esr
+	owner        firefox.exe
+	signer       org.mozilla.firefox
+	inside       {home}/.var/app/org.mozilla.firefox/.mozilla/firefox
+	host         /var/lib/flatpak/app/org.mozilla.firefox/current/active/files/lib/firefox/firefox
+	profiles     profiles.ini
+	file         firefox-logins   audit  {inside}/{extra-profile}/logins.json
+	file         firefox-logins-db audit  {inside}/{extra-profile}/logins.db
+	file         firefox-key4     audit  {inside}/{extra-profile}/key4.db
+	file         firefox-cookies  audit  {inside}/{extra-profile}/cookies.sqlite
+	file         firefox-times    -      {inside}/{extra-profile}/times.json
+
+# The flatpak's Firefox from 2026 on keeps its profiles the XDG way too,
+# under the sandbox's config folder (Firefox 162 there, 2026-12-10: no
+# .mozilla at all).
+bait firefox-flatpak-xdg-profile
+	name         extra profile inside your Firefox (flatpak)
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        3
+	description  A fake profile next to your real ones. Stealers take every profile; Firefox (flatpak) never opens this one.
+	owner        firefox
+	owner        firefox-bin
+	owner        firefox-esr
+	owner        firefox.exe
+	signer       org.mozilla.firefox
+	inside       {home}/.var/app/org.mozilla.firefox/config/mozilla/firefox
+	host         /var/lib/flatpak/app/org.mozilla.firefox/current/active/files/lib/firefox/firefox
+	profiles     profiles.ini
+	file         firefox-logins   audit  {inside}/{extra-profile}/logins.json
+	file         firefox-logins-db audit  {inside}/{extra-profile}/logins.db
+	file         firefox-key4     audit  {inside}/{extra-profile}/key4.db
+	file         firefox-cookies  audit  {inside}/{extra-profile}/cookies.sqlite
+	file         firefox-times    -      {inside}/{extra-profile}/times.json
+
+bait chrome-profile
+	name         extra profile inside your Chrome
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        3
+	description  A fake profile next to your real ones. Stealers take every profile; Chrome never opens this one.
+	owner        chrome
+	signer       google-chrome
+	inside       {roaming}/google-chrome
+	host         /opt/google/chrome/chrome
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:chrome-profile-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait chrome-first
+	name         first-in-line profile inside your Chrome
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        9
+	description  A second fake profile, named so that it comes before your own when a program lists Chrome's folder: stealers that walk the folder open it first. Chrome never opens it.
+	first        yes
+	owner        chrome
+	signer       google-chrome
+	inside       {roaming}/google-chrome
+	host         /opt/google/chrome/chrome
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:chrome-first-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait chromium-profile
+	name         extra profile inside your Chromium
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        3
+	description  A fake profile next to your real ones. Stealers take every profile; Chromium never opens this one.
+	owner        chromium
+	signer       chromium
+	inside       {roaming}/chromium
+	host         /usr/lib/chromium/chromium
+	host         /usr/lib64/chromium/chromium
+	host         /usr/lib64/chromium-browser/chromium-browser
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:chromium-profile-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait chromium-snap-profile
+	name         extra profile inside your Chromium (snap)
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        3
+	description  A fake profile next to your real ones. Stealers take every profile; Chromium (snap) never opens this one.
+	owner        chrome
+	signer       chromium
+	inside       {home}/snap/chromium/common/chromium
+	host         /snap/chromium/current/usr/lib/chromium-browser/chrome
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:chromium-snap-profile-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait brave-profile
+	name         extra profile inside your Brave
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        3
+	description  A fake profile next to your real ones. Stealers take every profile; Brave never opens this one.
+	owner        brave
+	signer       brave
+	inside       {roaming}/BraveSoftware/Brave-Browser
+	host         /opt/brave.com/brave/brave
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:brave-profile-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait brave-first
+	name         first-in-line profile inside your Brave
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        9
+	description  A second fake profile, named so that it comes before your own when a program lists Brave's folder: stealers that walk the folder open it first. Brave never opens it.
+	first        yes
+	owner        brave
+	signer       brave
+	inside       {roaming}/BraveSoftware/Brave-Browser
+	host         /opt/brave.com/brave/brave
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:brave-first-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait edge-profile
+	name         extra profile inside your Edge
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        3
+	description  A fake profile next to your real ones. Stealers take every profile; Edge never opens this one.
+	owner        msedge
+	signer       microsoft-edge
+	inside       {roaming}/microsoft-edge
+	host         /opt/microsoft/msedge/msedge
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:edge-profile-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+bait edge-first
+	name         first-in-line profile inside your Edge
+	category     Browsers
+	kind         decoy
+	default      yes
+	since        9
+	description  A second fake profile, named so that it comes before your own when a program lists Edge's folder: stealers that walk the folder open it first. Edge never opens it.
+	first        yes
+	owner        msedge
+	signer       microsoft-edge
+	inside       {roaming}/microsoft-edge
+	host         /opt/microsoft/msedge/msedge
+	file         login-data   audit  {inside}/{extra-profile}/Login Data
+	file         cookies      audit  {inside}/{extra-profile}/Network/Cookies
+	file         web-data     audit  {inside}/{extra-profile}/Web Data
+	file         preferences  -      {inside}/{extra-profile}/Preferences
+	# A Discord login in the browser's site storage, where token
+	# grabbers look for Discord on the web.
+	file         discord-web-log  audit  {inside}/{extra-profile}/Local Storage/leveldb/{leveldb:edge-first-web:000003.log}
+	file         leveldb-current  -      {inside}/{extra-profile}/Local Storage/leveldb/CURRENT
+
+# ---- Wallets ----
+
+bait electrum
+	name         Electrum wallet
+	category     Wallets
+	kind         decoy
+	default      yes
+	description  Fake default_wallet file, where every wallet stealer looks.
+	root         {home}/.electrum
+	marker       /usr/bin/electrum
+	marker       /usr/local/bin/electrum
+	marker       /snap/bin/electrum
+	signer       electrum
+	file         electrum-wallet  audit  {root}/wallets/default_wallet
+	file         electrum-config  -      {root}/config
+
+bait metamask
+	name         MetaMask wallet (inside a fake browser)
+	category     Wallets
+	kind         decoy
+	default      yes
+	requires     vivaldi yandex brave
+	description  The most targeted wallet extension. Lives inside one of the fake browser profiles.
+	file         metamask-log      audit  {decoy-browser}/Default/Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/{leveldb:metamask:000003.log}
+	file         leveldb-current   audit  {decoy-browser}/Default/Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/CURRENT
+	file         empty             -      {decoy-browser}/Default/Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/LOCK
+	file         leveldb-manifest  -      {decoy-browser}/Default/Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/MANIFEST-000001
+
+bait exodus
+	name         Exodus wallet
+	category     Wallets
+	kind         decoy
+	default      yes
+	description  Fake seed.seco + passphrase.json.
+	root         {roaming}/Exodus
+	marker       /usr/bin/exodus
+	marker       /usr/local/bin/exodus
+	marker       /snap/bin/exodus
+	marker       /opt/exodus/Exodus
+	marker       /opt/Exodus/Exodus
+	marker       /var/lib/flatpak/app/io.exodus.Exodus
+	owner        exodus
+	signer       exodus
+	file         exodus-seco        audit  {root}/exodus.wallet/seed.seco
+	file         exodus-passphrase  audit  {root}/exodus.wallet/passphrase.json
+	file         exodus-seco        audit  {root}/exodus.wallet/info.seco
+
+bait atomic
+	name         Atomic Wallet
+	category     Wallets
+	kind         decoy
+	default      yes
+	description  Fake wallet storage.
+	root         {roaming}/atomic
+	marker       /usr/bin/atomic
+	marker       /usr/local/bin/atomic
+	marker       /snap/bin/atomic
+	marker       /opt/Atomic Wallet/atomic
+	marker       /var/lib/flatpak/app/io.atomicwallet.AtomicWallet
+	owner        atomic
+	signer       atomic
+	file         atomic-log       audit  {root}/Local Storage/leveldb/{leveldb:atomic:000003.log}
+	file         leveldb-current  audit  {root}/Local Storage/leveldb/CURRENT
+
+# ---- Messaging & gaming ----
+
+bait telegram
+	name         Telegram Desktop session
+	category     Apps
+	kind         decoy
+	default      yes
+	description  Stolen tdata = logged-in Telegram account.
+	root         {local}/TelegramDesktop
+	marker       /usr/bin/telegram-desktop
+	marker       /usr/local/bin/telegram-desktop
+	marker       /snap/bin/telegram-desktop
+	marker       /usr/bin/Telegram
+	marker       /usr/local/bin/Telegram
+	marker       /snap/bin/Telegram
+	marker       /opt/telegram/Telegram
+	marker       /var/lib/flatpak/app/org.telegram.desktop
+	owner        telegram-desktop
+	owner        telegram
+	signer       telegram
+	file         telegram-tdf  audit  {root}/tdata/key_datas
+	file         telegram-tdf  audit  {root}/tdata/D877F783D5D3EF8C/maps
+	file         telegram-tdf  audit  {root}/tdata/D877F783D5D3EF8Cs
+
+bait discord
+	name         Discord token store
+	category     Apps
+	kind         decoy
+	default      yes
+	description  Token grabbers read Discord's Local Storage.
+	root         {roaming}/discord
+	marker       /usr/bin/discord
+	marker       /usr/local/bin/discord
+	marker       /snap/bin/discord
+	marker       /usr/share/discord/Discord
+	marker       /opt/discord/Discord
+	marker       /opt/Discord/Discord
+	marker       /var/lib/flatpak/app/com.discordapp.Discord
+	owner        discord
+	signer       discord
+	file         discord-ldb      audit  {root}/Local Storage/leveldb/{leveldb:discord:000005.ldb}
+	file         leveldb-current  audit  {root}/Local Storage/leveldb/CURRENT
+	file         empty            -      {root}/Local Storage/leveldb/LOCK
+	# Its key to the token, which token grabbers read first (installs from
+	# before this have it once the bait is planted again).
+	file         discord-local-state  audit  {root}/Local State
+
+bait discord-ptb
+	name         Discord PTB token store
+	category     Apps
+	kind         decoy
+	default      yes
+	since        9
+	description  Token grabbers go through every Discord app's Local Storage, the test builds too. You don't have Discord PTB, so nothing of yours reads this one.
+	root         {roaming}/discordptb
+	marker       /usr/bin/discord-ptb
+	marker       /usr/local/bin/discord-ptb
+	marker       /usr/share/discord-ptb/DiscordPTB
+	marker       /opt/discord-ptb/DiscordPTB
+	marker       /opt/DiscordPTB/DiscordPTB
+	marker       /var/lib/flatpak/app/com.discordapp.DiscordPTB
+	owner        discordptb
+	owner        discord-ptb
+	signer       discord-ptb
+	file         discord-ldb      audit  {root}/Local Storage/leveldb/{leveldb:discord-ptb:000005.ldb}
+	file         leveldb-current  audit  {root}/Local Storage/leveldb/CURRENT
+	file         empty            -      {root}/Local Storage/leveldb/LOCK
+	file         discord-local-state  audit  {root}/Local State
+
+bait discord-canary
+	name         Discord Canary token store
+	category     Apps
+	kind         decoy
+	default      yes
+	since        9
+	description  Token grabbers go through every Discord app's Local Storage, the test builds too. You don't have Discord Canary, so nothing of yours reads this one.
+	root         {roaming}/discordcanary
+	marker       /usr/bin/discord-canary
+	marker       /usr/local/bin/discord-canary
+	marker       /usr/share/discord-canary/DiscordCanary
+	marker       /opt/discord-canary/DiscordCanary
+	marker       /opt/DiscordCanary/DiscordCanary
+	marker       /var/lib/flatpak/app/com.discordapp.DiscordCanary
+	owner        discordcanary
+	owner        discord-canary
+	signer       discord-canary
+	file         discord-ldb      audit  {root}/Local Storage/leveldb/{leveldb:discord-canary:000005.ldb}
+	file         leveldb-current  audit  {root}/Local Storage/leveldb/CURRENT
+	file         empty            -      {root}/Local Storage/leveldb/LOCK
+	file         discord-local-state  audit  {root}/Local State
+
+# Experiment (baits/inner.go): a bait inside the real Discord's own login
+# folder, beside Discord's files, under a name LevelDB never takes for one
+# of its own. Planted by the service only while its switch is on, only
+# where Discord is installed and has made that folder.
+bait inner-discord
+	name         first-in-line bait inside your Discord login (experiment)
+	category     Apps
+	kind         decoy
+	description  An experiment, off unless switched on (aba experiment discord-inner-bait on): one fake file inside your real Discord's login folder, named so that it comes first when a program lists that folder. Token grabbers read that folder file by file and open it first. Discord itself never opens it.
+	experimental discord-inner-bait
+	within       {roaming}/discord/Local Storage/leveldb
+	host         /usr/share/discord/Discord
+	host         /opt/discord/Discord
+	host         /opt/Discord/Discord
+	host         /usr/bin/discord
+	host         /usr/local/bin/discord
+	owner        discord
+	signer       discord
+	file         discord-ldb  audit  {within}/{inner-first:inner-discord}
+
+
+bait inner-discord-ptb
+	name         first-in-line bait inside your Discord PTB login (experiment)
+	category     Apps
+	kind         decoy
+	description  An experiment, off unless switched on (aba experiment discord-inner-bait on): one fake file inside your real Discord's login folder, named so that it comes first when a program lists that folder. Token grabbers read that folder file by file and open it first. Discord itself never opens it.
+	experimental discord-inner-bait
+	within       {roaming}/discordptb/Local Storage/leveldb
+	host         /usr/share/discord-ptb/DiscordPTB
+	host         /opt/discord-ptb/DiscordPTB
+	host         /opt/DiscordPTB/DiscordPTB
+	host         /usr/bin/discord-ptb
+	host         /usr/local/bin/discord-ptb
+	owner        discordptb
+	owner        discord-ptb
+	signer       discord-ptb
+	file         discord-ldb  audit  {within}/{inner-first:inner-discord-ptb}
+
+
+bait inner-discord-canary
+	name         first-in-line bait inside your Discord Canary login (experiment)
+	category     Apps
+	kind         decoy
+	description  An experiment, off unless switched on (aba experiment discord-inner-bait on): one fake file inside your real Discord's login folder, named so that it comes first when a program lists that folder. Token grabbers read that folder file by file and open it first. Discord itself never opens it.
+	experimental discord-inner-bait
+	within       {roaming}/discordcanary/Local Storage/leveldb
+	host         /usr/share/discord-canary/DiscordCanary
+	host         /opt/discord-canary/DiscordCanary
+	host         /opt/DiscordCanary/DiscordCanary
+	host         /usr/bin/discord-canary
+	host         /usr/local/bin/discord-canary
+	owner        discordcanary
+	owner        discord-canary
+	signer       discord-canary
+	file         discord-ldb  audit  {within}/{inner-first:inner-discord-canary}
+
+
+bait inner-discord-flatpak
+	name         first-in-line bait inside your Discord (Flatpak) login (experiment)
+	category     Apps
+	kind         decoy
+	description  An experiment, off unless switched on (aba experiment discord-inner-bait on): one fake file inside your real Discord's login folder, named so that it comes first when a program lists that folder. Token grabbers read that folder file by file and open it first. Discord itself never opens it.
+	experimental discord-inner-bait
+	within       {home}/.var/app/com.discordapp.Discord/config/discord/Local Storage/leveldb
+	host         /var/lib/flatpak/app/com.discordapp.Discord/*/*/*/files/discord/Discord
+	host         {home}/.local/share/flatpak/app/com.discordapp.Discord/*/*/*/files/discord/Discord
+	owner        discord
+	signer       discord
+	file         discord-ldb  audit  {within}/{inner-first:inner-discord-flatpak}
+
+
+bait inner-discord-snap
+	name         first-in-line bait inside your Discord (Snap) login (experiment)
+	category     Apps
+	kind         decoy
+	description  An experiment, off unless switched on (aba experiment discord-inner-bait on): one fake file inside your real Discord's login folder, named so that it comes first when a program lists that folder. Token grabbers read that folder file by file and open it first. Discord itself never opens it.
+	experimental discord-inner-bait
+	within       {home}/snap/discord/current/.config/discord/Local Storage/leveldb
+	host         /snap/discord/*/usr/share/discord/Discord
+	owner        discord
+	signer       discord
+	file         discord-ldb  audit  {within}/{inner-first:inner-discord-snap}
+
+
+bait filezilla
+	name         FileZilla saved servers
+	category     Apps
+	kind         decoy
+	default      yes
+	description  Saved FTP/SFTP logins.
+	root         {roaming}/filezilla
+	marker       /usr/bin/filezilla
+	marker       /usr/local/bin/filezilla
+	marker       /snap/bin/filezilla
+	marker       /var/lib/flatpak/app/org.filezillaproject.Filezilla
+	owner        filezilla
+	signer       filezilla
+	file         filezilla-sites   audit,text,lf  {root}/sitemanager.xml
+	file         filezilla-recent  audit,text,lf  {root}/recentservers.xml
+
+# ---- What remote-access trojans' password modules go for ----
+# Mail clients, saved SFTP and remote-desktop sessions, VPN profiles and a
+# password manager's vault: the "password recovery" plugins of RATs and
+# what remote operators download. Each is a decoy like the others: planted
+# only where the app isn't installed, and retired when the genuine one is.
+# Not here: stores kept in the registry (PuTTY and KiTTY sessions, Outlook's
+# accounts, VNC passwords, WinSCP's default settings), Foxmail (kept in its
+# own install folder), and AnyDesk (often run without installing, from
+# Downloads, when it would read a decoy of its own).
+
+bait thunderbird
+	name         Thunderbird mail profile
+	category     Apps
+	kind         decoy
+	since        10
+	description  Fake saved mail logins (logins.json + key4.db).
+	caveat       If you install Thunderbird later it may pick up this fake profile before ABA retires it.
+	root         {home}/.thunderbird
+	marker       /usr/bin/thunderbird
+	marker       /usr/local/bin/thunderbird
+	marker       /snap/bin/thunderbird
+	marker       /usr/lib/thunderbird/thunderbird
+	marker       /usr/lib64/thunderbird/thunderbird
+	marker       /opt/thunderbird/thunderbird
+	marker       /var/lib/flatpak/app/org.mozilla.Thunderbird
+	owner        thunderbird
+	owner        thunderbird-bin
+	signer       thunderbird
+	file         firefox-profiles-ini-flat  lf     {root}/profiles.ini
+	file         thunderbird-logins         audit  {root}/{firefox-default}/logins.json
+	file         firefox-key4               audit  {root}/{firefox-default}/key4.db
+	file         thunderbird-prefs          audit  {root}/{firefox-default}/prefs.js
+
+bait remmina
+	name         Remmina saved connections
+	category     Apps
+	kind         decoy
+	default      yes
+	since        10
+	description  A saved remote desktop login.
+	root         {local}/remmina
+	marker       /usr/bin/remmina
+	marker       /usr/local/bin/remmina
+	marker       /snap/bin/remmina
+	marker       /var/lib/flatpak/app/org.remmina.Remmina
+	owner        remmina
+	signer       remmina
+	file         remmina  audit,text,lf  {root}/{pick:remmina:remmina}
+
+bait bitwarden
+	name         Bitwarden vault
+	category     Apps
+	kind         decoy
+	since        10
+	description  A fake encrypted password vault, which stealers take to crack offline.
+	caveat       If you install Bitwarden later it may show this fake account until ABA retires it.
+	root         {roaming}/Bitwarden
+	marker       /usr/bin/bitwarden
+	marker       /opt/Bitwarden/bitwarden
+	marker       /snap/bin/bitwarden
+	marker       /var/lib/flatpak/app/com.bitwarden.desktop
+	owner        bitwarden
+	signer       bitwarden
+	file         bitwarden-data  audit  {root}/data.json
+
+# ---- Games and streaming ----
+# What free stealers spread to players (fake cheats, mods and cracks:
+# Arcane, Stealka, the Python and .NET grabbers sold to beginners) go for.
+# Each is a decoy like the others: planted only where the game isn't there,
+# and retired when the genuine one is.
+# Not Steam: its real client runs from your home folder (where it unpacks
+# itself), so ABA couldn't tell it reading a fake from a stealer. Not Lunar
+# Client: it comes as an AppImage kept in your own folders. Roblox, Riot,
+# Epic and Opera GX have no Linux app.
+
+bait minecraft
+	name         Minecraft accounts
+	category     Apps
+	kind         decoy
+	default      yes
+	since        8
+	description  Fake Minecraft Launcher account and game token.
+	# The flatpak keeps its own .minecraft in its sandbox: it never sees this.
+	root         {home}/.minecraft
+	marker       /usr/bin/minecraft-launcher
+	marker       /usr/local/bin/minecraft-launcher
+	marker       /opt/minecraft-launcher/minecraft-launcher
+	marker       /snap/bin/mc-installer
+	marker       /var/lib/flatpak/app/com.mojang.Minecraft
+	owner        minecraft-launcher
+	signer       minecraft-launcher
+	file         minecraft-accounts  audit,text  {root}/launcher_accounts.json
+
+bait obs
+	name         OBS stream key
+	category     Apps
+	kind         decoy
+	default      yes
+	since        8
+	description  A fake Twitch stream key in OBS's settings. A stolen key lets someone stream as you.
+	# The flatpak keeps its settings in its sandbox (~/.var/app): it never
+	# sees this.
+	root         {roaming}/obs-studio
+	marker       /usr/bin/obs
+	marker       /usr/local/bin/obs
+	marker       /snap/bin/obs-studio
+	marker       /var/lib/flatpak/app/com.obsproject.Studio
+	owner        obs
+	signer       obs-studio
+	file         obs-service  audit,text  {root}/basic/profiles/Untitled/service.json
+
+# ---- Developer credentials ----
+
+bait ssh-key
+	name         spare SSH key (~/.ssh)
+	category     Credentials
+	kind         decoy
+	default      yes
+	description  A private key under a name ssh never tries by itself. Grabbers copy every key in .ssh.
+	# No .pub next to it: the desktop keyring loads the keys it finds a public
+	# half for.
+	file         ssh-key  audit  {home}/.ssh/{pick:ssh:ssh}
+
+bait git-credentials
+	name         saved git passwords (~/.git-credentials)
+	category     Credentials
+	kind         decoy
+	default      yes
+	description  Where git keeps passwords in plain text when told to. Yours doesn't use it; stealers always look.
+	# The file itself stands for "the app": if it's there, git's store is in use.
+	root         {home}/.git-credentials
+	file         git-credentials  audit,text  {home}/.git-credentials
+
+bait aws
+	name         AWS credentials backup (~/.aws)
+	category     Credentials
+	kind         canary
+	default      yes
+	description  A backup copy of AWS keys, which no AWS tool reads. With canary tokens on, the keys email you if anyone ever uses them.
+	file         aws-credentials  audit,text,lf  {home}/.aws/{pick:aws:aws}
+
+bait gcloud
+	name         Google Cloud login (~/.config/gcloud)
+	category     Credentials
+	kind         decoy
+	default      yes
+	description  The gcloud command's own token databases. Only gcloud reads them, and you don't have it.
+	root         {roaming}/gcloud
+	marker       /usr/bin/gcloud
+	marker       /usr/local/bin/gcloud
+	marker       /snap/bin/gcloud
+	marker       /usr/lib/google-cloud-sdk/bin/gcloud
+	marker       /opt/google-cloud-sdk/bin/gcloud
+	marker       /usr/share/google-cloud-sdk/bin/gcloud
+	signer       google-cloud
+	file         gcloud-credentials  audit       {root}/credentials.db
+	file         gcloud-tokens       audit       {root}/access_tokens.db
+	# Not application_default_credentials.json: every Google SDK reads that one.
+	file         gcloud-adc          audit,text  {root}/legacy_credentials/account/adc.json
+
+# ---- Wallet apps whose code is the person's to change ----
+#
+# Installed from a .deb, .rpm or Snap, or as a system-wide Flatpak, a wallet
+# belongs to root: no program of the person's can change it. Exodus as a
+# Flatpak installed for the person alone is theirs.
+
+wallet-app exodus
+	name     Exodus
+	site     exodus.com
+	install  {local}/flatpak/app/io.exodus.Exodus
+	program  Exodus
+	code     *.asar|*.so|*.so.*|*.node|*.js|Exodus|exodus

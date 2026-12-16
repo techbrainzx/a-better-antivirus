@@ -1,0 +1,261 @@
+package procinfo
+
+import (
+	"fmt"
+	"sync"
+	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+// A "hold" keeps a frozen process frozen.
+//
+// NtSuspendProcess alone isn't enough: any other program running as the same
+// user can call NtResumeProcess on it, so a stealer with a second process (a
+// watchdog, its parent, code it injected elsewhere) un-freezes itself in one
+// call. A hold puts the process in a job object and freezes the job. Only
+// whoever has the job's handle can thaw it, and that's the service alone: the
+// job has no name, so there's nothing for anyone else to open.
+//
+// The job is also set to kill what's in it when its handle closes, so if the
+// service dies while something is held, the suspect dies with it instead of
+// staying frozen forever with nobody able to thaw it. Releasing a hold
+// clears that first.
+//
+// The elevated CLI can't reach a hold either (it was tried: Windows refuses
+// an administrator's program a job made by a service in another session). It
+// doesn't need to: `aba resume` takes the process off the record and tells
+// the service, which lets go of every hold that's no longer on record.
+
+var (
+	procNtSetInformationJobObject = ntdll.NewProc("NtSetInformationJobObject")
+
+	holdMu sync.Mutex
+	holds  = map[string]windows.Handle{} // HoldName -> job handle
+	heldAt = map[string]time.Time{}
+	// early: holds Freeze made at the moment of a catch, before the catch
+	// is on record (see Freeze). DropHolds leaves them alone for a while:
+	// the record catches up seconds later (Hold), or the catch is let go
+	// (Resume), or SettleHold lets go of what nobody took on.
+	early = map[string]bool{}
+)
+
+// earlyFor is how long an early hold that nothing took on (Hold) or let go
+// of (Resume) is kept before DropHolds treats it like any other hold.
+const earlyFor = 10 * time.Minute
+
+const jobObjectFreezeInformation = 18
+
+// jobFreeze is JOBOBJECT_FREEZE_INFORMATION.
+type jobFreeze struct {
+	Flags      uint32 // bit 0: this call changes the frozen state
+	Freeze     uint8
+	Swap       uint8
+	_          [2]uint8
+	HighFilter uint32
+	LowFilter  uint32
+}
+
+func setFrozen(job windows.Handle, on bool) error {
+	f := jobFreeze{Flags: 1}
+	if on {
+		f.Freeze = 1
+	}
+	if r, _, _ := procNtSetInformationJobObject.Call(uintptr(job), jobObjectFreezeInformation, uintptr(unsafe.Pointer(&f)), unsafe.Sizeof(f)); r != 0 {
+		return fmt.Errorf("freeze job: NTSTATUS 0x%08x", uint32(r))
+	}
+	return nil
+}
+
+func setKillOnClose(job windows.Handle, on bool) error {
+	var info windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+	if on {
+		info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+	}
+	_, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)))
+	return err
+}
+
+// Hold locks pid frozen (see above). The process should already be suspended;
+// the hold is what keeps it that way. It fails for a process Windows won't
+// let into another job; the plain suspension then still stands.
+func Hold(pid uint32, createTime int64) error {
+	name := HoldName(pid, createTime)
+	holdMu.Lock()
+	defer holdMu.Unlock()
+	if _, ok := holds[name]; ok {
+		// Freeze's hold from the moment of the catch: now it's on record.
+		if early[name] {
+			delete(early, name)
+			heldAt[name] = time.Now()
+		}
+		return nil
+	}
+	return holdLocked(pid, createTime, name)
+}
+
+// holdLocked puts pid in a frozen job of its own (holdMu held).
+func holdLocked(pid uint32, createTime int64, name string) error {
+	if Protected(pid) {
+		return ErrProtected // (a frozen job of ABA's own would stop ABA for good)
+	}
+	job, err := windows.CreateJobObject(nil, nil)
+	if job == 0 {
+		return fmt.Errorf("create hold: %w", err)
+	}
+	ph, err := open(pid, windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE)
+	if err != nil {
+		windows.CloseHandle(job)
+		return err
+	}
+	defer windows.CloseHandle(ph)
+	if err := windows.AssignProcessToJobObject(job, ph); err != nil {
+		windows.CloseHandle(job)
+		return fmt.Errorf("put pid %d in a hold: %w", pid, err)
+	}
+	if err := setFrozen(job, true); err != nil {
+		windows.CloseHandle(job) // nothing was set to die with it yet
+		return err
+	}
+	setKillOnClose(job, true)
+	holds[name], heldAt[name] = job, time.Now()
+	return nil
+}
+
+// release lets go of one hold properly: no kill on close, thawed, closed.
+// (Order matters: never close a job that still kills on close.)
+func release(job windows.Handle) {
+	setKillOnClose(job, false)
+	setFrozen(job, false)
+	windows.CloseHandle(job)
+}
+
+// Unhold releases this process's hold on pid, if it has one. The process
+// stays suspended if it was (Resume lifts that).
+func Unhold(pid uint32, createTime int64) {
+	name := HoldName(pid, createTime)
+	holdMu.Lock()
+	job, ok := holds[name]
+	delete(holds, name)
+	delete(heldAt, name)
+	delete(early, name)
+	holdMu.Unlock()
+	if ok {
+		release(job)
+	}
+	UnmarkCaught(pid) // (its internet back: see netguard.CutCaught)
+}
+
+// Held reports how many processes this process holds.
+func Held() int {
+	holdMu.Lock()
+	defer holdMu.Unlock()
+	return len(holds)
+}
+
+// DropHolds lets go of the holds made before madeBefore that keep() no
+// longer wants (released by the CLI, killed, exited). Never kills anything.
+//
+// madeBefore is for callers that decide from a snapshot of the record: a
+// process is put on record before it's held, so a hold older than the
+// snapshot that isn't in it has been taken off, while a newer one may simply
+// not be in the snapshot yet.
+func DropHolds(madeBefore time.Time, keep func(name string) bool) {
+	holdMu.Lock()
+	var drop []windows.Handle
+	var pids []uint32
+	for name, job := range holds {
+		if early[name] && time.Since(heldAt[name]) < earlyFor && madeBefore.Before(time.Now().Add(time.Minute)) {
+			continue // a catch in progress: on record in a moment (see Freeze)
+		}
+		if heldAt[name].Before(madeBefore) && !keep(name) {
+			drop = append(drop, job)
+			delete(holds, name)
+			delete(heldAt, name)
+			delete(early, name)
+			var pid uint32
+			if _, err := fmt.Sscanf(name, "%d-", &pid); err == nil {
+				pids = append(pids, pid)
+			}
+		}
+	}
+	holdMu.Unlock()
+	for _, job := range drop {
+		release(job)
+	}
+	if madeBefore.After(time.Now().Add(time.Minute)) {
+		return // the service stopping: what it held stays cut off, and is held again at its start (rehold)
+	}
+	for _, pid := range pids {
+		UnmarkCaught(pid) // (let go: its internet back; see netguard.CutCaught)
+	}
+}
+
+// UserID returns the account a process runs as: its SID.
+func UserID(pid uint32) (string, error) {
+	h, err := open(pid, windows.PROCESS_QUERY_LIMITED_INFORMATION)
+	if err != nil {
+		return "", err
+	}
+	defer windows.CloseHandle(h)
+	var tok windows.Token
+	if err := windows.OpenProcessToken(h, windows.TOKEN_QUERY, &tok); err != nil {
+		return "", err
+	}
+	defer tok.Close()
+	u, err := tok.GetTokenUser()
+	if err != nil {
+		return "", err
+	}
+	return u.User.Sid.String(), nil
+}
+
+// RunningImage lists the processes running the executable at path.
+func RunningImage(path string) []uint32 {
+	snap, err := Snapshot()
+	if err != nil {
+		return nil
+	}
+	var out []uint32
+	for pid := range snap {
+		if systemPID(pid) {
+			continue
+		}
+		if img, err := ImagePath(pid); err == nil && samePath(img, path) {
+			out = append(out, pid)
+		}
+	}
+	return out
+}
+
+func samePath(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		x, y := a[i], b[i]
+		if 'A' <= x && x <= 'Z' {
+			x += 'a' - 'A'
+		}
+		if 'A' <= y && y <= 'Z' {
+			y += 'a' - 'A'
+		}
+		if x != y {
+			return false
+		}
+	}
+	return true
+}
+
+// HeldNow reports whether this process holds pid frozen right now.
+func HeldNow(pid uint32) bool {
+	ct, err := CreateTime(pid)
+	if err != nil {
+		return false
+	}
+	holdMu.Lock()
+	defer holdMu.Unlock()
+	_, ok := holds[HoldName(pid, ct)]
+	return ok
+}
